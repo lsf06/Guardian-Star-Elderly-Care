@@ -37,3 +37,6 @@ Thumbs.db
 
 # 官方参考资料（PDF 与抽取出的文本，体积大且可重新下载）
 data/refs/*.txt
+# 第17周：离线补发队列（运行时数据，不进仓库）
+data/_delivery.db
+data/_delivery.db-journal

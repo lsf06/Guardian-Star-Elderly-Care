@@ -191,21 +191,12 @@ def _push_channels():
     return chans
 
 
-def push_family(text, attempts=3, timeout=10):
-    """推送给家属。按已配置的通道逐个发，任一成功即算送达。
-
-    为什么不能只看 HTTP 200：PushPlus 在 token 过期、当日限额、内容被拦截时
-    仍然回 200，业务码放在响应体的 `code` 里；企业微信同理，errcode 才是结论。
-    只判状态码会把「没送到」记成「已送达」——而这条路径上的下一次调用，
-    可能是老人按了红键。
-
-    没配置任何通道就打印，并在文档里写明：此时本设备只有本地语音提醒。
-    不要像某些方案那样，明明没有通知动作，却播报「已通知家属」。
-    """
+def _send_raw(text, attempts=3, timeout=10):
+    """真正发送层（不含落库/队列）。返回 (ok, errors)。"""
     chans = _push_channels()
     if not chans:
         print("[PUSH] %s" % text)
-        return False
+        return False, ["no channel configured"]
 
     errors = []
     for kind, key in chans:
@@ -223,16 +214,57 @@ def push_family(text, attempts=3, timeout=10):
                     _push_serverchan(key, text, timeout)
                 else:
                     _push_once(key, text, timeout)
-                return True                 # 任一通道成功就算送达
+                return True, []             # 任一通道成功就算送达
             except Exception as e:
                 last = e
                 if i + 1 < max(1, attempts):
                     time.sleep(2 ** i)      # 1s, 2s
         errors.append("%s: %s" % (kind, last))
 
-    _push_record_failure(text, "; ".join(errors))
     print("[PUSH] 全部通道失败（各重试 %d 次）：%s"
           % (max(1, attempts), "; ".join(errors)))
+    return False, errors
+
+
+def push_family(text, attempts=3, timeout=10):
+    """推送给家属。按已配置的通道逐个发，任一成功即算送达。
+
+    为什么不能只看 HTTP 200：PushPlus 在 token 过期、当日限额、内容被拦截时
+    仍然回 200，业务码放在响应体的 `code` 里；企业微信同理，errcode 才是结论。
+    只判状态码会把「没送到」记成「已送达」——而这条路径上的下一次调用，
+    可能是老人按了红键。
+
+    没配置任何通道就打印，并在文档里写明：此时本设备只有本地语音提醒。
+    不要像某些方案那样，明明没有通知动作，却播报「已通知家属」。
+
+    第17周迁移（离线补发 + 双时间戳）：
+      - 先落本地队列再发送；发送成功才标 delivered；
+      - 失败保留 pending，下次 push 前按入队顺序自动重试；
+      - 延迟 >30s 才送达的标 recovered（原始时间保留，不冒充实时）。
+    """
+    if not _push_channels():
+        print("[PUSH] %s" % text)
+        return False
+
+    from delivery import get_queue
+    q = get_queue()
+
+    # 先补发历史 pending（最多 3 条），避免旧事件被新事件一直压在后面
+    try:
+        q.flush(lambda ev: _send_raw(ev["text"], attempts=1, timeout=timeout)[0], limit=3)
+    except Exception as e:                                   # noqa: BLE001
+        print("[PUSH] 补发重试异常：%s" % e)
+
+    ev_id = q.enqueue("push", text)
+    ok, errors = _send_raw(text, attempts=attempts, timeout=timeout)
+    if ok:
+        st = q.mark_sent(ev_id)
+        if st == "recovered":
+            print("[PUSH] 补发送达：原始时间已保留，不当作实时")
+        return True
+
+    q.mark_failed(ev_id, "; ".join(str(e) for e in errors) or "all channels failed")
+    _push_record_failure(text, "; ".join(str(e) for e in errors))
     return False
 
 

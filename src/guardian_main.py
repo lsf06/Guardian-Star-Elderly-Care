@@ -39,6 +39,13 @@ def main():
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
     args = ap.parse_args()
 
+    # 第17周迁移：启动时显示"上次成功送达时间 / 待发送条数"（补上说明书 5.9 的缺口）
+    try:
+        from delivery import status_text
+        print("[DELIVERY] %s" % status_text())
+    except Exception as e:                                   # noqa: BLE001
+        print("[DELIVERY] 状态读取失败：%s" % e)
+
     try:
         import serial
     except ImportError:
