@@ -173,6 +173,7 @@ def crawl_ccgp(pages=3, detail_limit=12, verbose=True):
     """抓各栏目公告列表。站内搜索接口有 IP 级限流（返回「访问过于频繁」），
     所以不走搜索，改成抓列表 + 本地过滤。"""
     rows, seen = [], set()
+    scanned = 0          # 列表页上看到的全部公告条数（过滤前），用于复核"抓了多少"
     for cname, base in CCGP_CHANNELS:
       for p in range(1, pages + 1):
         # 第 1 页是 index.htm，后面是 index_1.htm / index_2.htm ...
@@ -189,6 +190,7 @@ def crawl_ccgp(pages=3, detail_limit=12, verbose=True):
             if it["url"] in seen:
                 continue
             seen.add(it["url"])
+            scanned += 1
             if not is_relevant(it["title"]):
                 continue
             h = hits(it["title"])
@@ -222,7 +224,7 @@ def crawl_ccgp(pages=3, detail_limit=12, verbose=True):
             "winner": winner[0] if winner else "",
             "url": r["url"],
         })
-    return rows, detail
+    return rows, detail, scanned
 
 
 # ---------------------------------------------------------------- 政策
@@ -300,8 +302,14 @@ def main():
     # ---- 1. 政采
     if args.only in ("ccgp", "all"):
         say("【一】中国政府采购网 · 地方公告")
-        rows, detail = crawl_ccgp(pages=args.pages, detail_limit=args.detail)
+        rows, detail, scanned = crawl_ccgp(pages=args.pages, detail_limit=args.detail)
+        say("  列表页共扫描 %d 条公告标题（已去重）" % scanned)
         say("  「养老 + 设备」同时命中 %d 条（已排除食堂/印刷/物业等无关项）" % len(rows))
+        # 统计单独落盘，否则报告里的"N 条"事后无法复核
+        write_csv(os.path.join(OUT, "ccgp_stats_%s.csv" % today),
+                  [{"date": today, "channel_pages": args.pages, "scanned": scanned,
+                    "hit": len(rows), "detail_opened": len(detail)}],
+                  ["date", "channel_pages", "scanned", "hit", "detail_opened"])
 
         if rows:
             write_csv(os.path.join(OUT, "ccgp_%s.csv" % today), rows,
