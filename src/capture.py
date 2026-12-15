@@ -4,6 +4,7 @@
   python src/capture.py --label sit --minutes 3
   python src/capture.py --label breathhold --minutes 3 --event-at 20
   python src/capture.py --label lie --minutes 3 --event-at 20 --pin-door 18
+  python src/capture.py --label occlusion --minutes 3 --event-at 20 --session occl_sofa
 
 关键：--label 和 --event-at 在开始时就定好，不要事后补。
 事后补的一定错，而 event_at 错了，所有延迟数字全废。
@@ -26,7 +27,8 @@ def main():
     ap.add_argument("--port", default="/dev/ttyAMA0")
     ap.add_argument("--baud", type=int, default=256000)
     ap.add_argument("--label", required=True,
-                    choices=["empty", "sit", "moving", "breathhold", "lie", "exit"])
+                    choices=["empty", "sit", "moving", "breathhold", "lie", "exit",
+                             "occlusion"])
     ap.add_argument("--minutes", type=float, default=3)
     ap.add_argument("--event-at", type=float, default=None,
                     help="第几秒做动作（屏息/躺倒/开门）。事件组必须填")
