@@ -19,7 +19,8 @@ import time
 from datetime import datetime
 
 RECOVERED_DELAY_S = 20
-DEFAULT_DB = os.path.join("data", "_delivery.db")
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_DB = os.path.join(_ROOT, "data", "_delivery.db")
 
 
 def _now_ts():

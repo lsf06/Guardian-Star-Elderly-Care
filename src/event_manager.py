@@ -139,6 +139,22 @@ class EventManager:
                    updated_ts REAL NOT NULL DEFAULT 0
                )"""
         )
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS family_messages (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   msg_key TEXT NOT NULL UNIQUE,
+                   kind TEXT NOT NULL,
+                   text TEXT NOT NULL,
+                   created_ts REAL NOT NULL,
+                   created_at TEXT NOT NULL,
+                   status TEXT NOT NULL DEFAULT 'pending',
+                   attempts INTEGER NOT NULL DEFAULT 0,
+                   last_error TEXT NOT NULL DEFAULT '',
+                   notified_ts REAL NOT NULL DEFAULT 0,
+                   notified_at TEXT NOT NULL DEFAULT '',
+                   updated_ts REAL NOT NULL DEFAULT 0
+               )"""
+        )
         c.commit()
         c.close()
 
@@ -381,13 +397,15 @@ class EventManager:
             c.close()
 
     def resolve_device_fault(self, ts=None, device_id=None):
+        """恢复后关闭所有匹配的未关闭 device_fault 事件，返回首个关闭的 event_id。"""
         now = float(ts if ts is not None else time.time())
+        closed_ids = []
         for ev in self.open_events():
             if ev["event_type"] == "device_fault" and (
                     device_id is None or ev["device_id"] == device_id):
                 self.system_close(ev["event_id"], "设备恢复（系统自动记录）", ts=now)
-                return ev["event_id"]
-        return None
+                closed_ids.append(ev["event_id"])
+        return closed_ids[0] if closed_ids else None
 
     # ---- 主/备联系人超时升级 ----
     def sweep_escalation(self, now=None, primary_timeout=300.0, backup_timeout=600.0):
@@ -428,6 +446,84 @@ class EventManager:
                     c.close()
                 actions.append(("unclaimed", ev["event_id"]))
         return actions
+
+    # ---- 家庭消息账本（主动确认完成等非事件类通知） ----
+    def queue_message(self, kind, text, msg_key, ts=None):
+        """把非事件类家属消息入账（pending）。同一 msg_key 只入一条，重复入账返回原记录。"""
+        now = float(ts if ts is not None else time.time())
+        c = self._conn()
+        try:
+            row = c.execute("SELECT * FROM family_messages WHERE msg_key=?",
+                            (msg_key,)).fetchone()
+            if row is not None:
+                return dict(row)
+            cur = c.execute(
+                "INSERT INTO family_messages(msg_key, kind, text, created_ts, created_at, "
+                "status, updated_ts) VALUES(?,?,?,?,?,'pending',?)",
+                (msg_key, kind, text, now, _iso(now), now),
+            )
+            c.commit()
+            return dict(c.execute("SELECT * FROM family_messages WHERE id=?",
+                                  (cur.lastrowid,)).fetchone())
+        finally:
+            c.close()
+
+    def queue_checkin_ok(self, text, ts=None):
+        now = float(ts if ts is not None else time.time())
+        return self.queue_message("checkin_ok", text,
+                                  "checkin_ok:" + _iso(now), ts=now)
+
+    def get_message(self, msg_id):
+        c = self._conn()
+        try:
+            row = c.execute("SELECT * FROM family_messages WHERE id=?", (msg_id,)).fetchone()
+            return dict(row) if row else None
+        finally:
+            c.close()
+
+    def mark_message_result(self, msg_id, ok, error="", ts=None):
+        now = float(ts if ts is not None else time.time())
+        c = self._conn()
+        try:
+            row = c.execute("SELECT * FROM family_messages WHERE id=?",
+                            (msg_id,)).fetchone()
+            if row is None:
+                raise KeyError(msg_id)
+            status = "sent" if ok else "failed"
+            notified_ts = row["notified_ts"]
+            notified_at = row["notified_at"]
+            if ok and not notified_ts:
+                notified_ts = now
+                notified_at = _iso(now)
+            c.execute(
+                "UPDATE family_messages SET status=?, attempts=attempts+1, last_error=?, "
+                "notified_ts=?, notified_at=?, updated_ts=? WHERE id=?",
+                (status, "" if ok else str(error)[:300],
+                 notified_ts, notified_at, now, msg_id),
+            )
+            c.commit()
+            return dict(c.execute("SELECT * FROM family_messages WHERE id=?",
+                                  (msg_id,)).fetchone())
+        finally:
+            c.close()
+
+    def pending_messages(self, limit=50):
+        return self._rows(
+            "SELECT * FROM family_messages WHERE status IN ('pending','failed') "
+            "ORDER BY id ASC LIMIT ?", (limit,))
+
+    def recent_messages(self, limit=10):
+        return self._rows(
+            "SELECT * FROM family_messages ORDER BY id DESC LIMIT ?", (limit,))
+
+    def latest_message(self, kind=None):
+        if kind:
+            rows = self._rows(
+                "SELECT * FROM family_messages WHERE kind=? ORDER BY id DESC LIMIT 1",
+                (kind,))
+        else:
+            rows = self._rows("SELECT * FROM family_messages ORDER BY id DESC LIMIT 1")
+        return rows[0] if rows else None
 
     # ---- 查询 ----
     def _rows(self, sql, args=()):

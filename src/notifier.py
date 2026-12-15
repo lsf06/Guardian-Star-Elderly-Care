@@ -8,16 +8,22 @@
 本模块只负责第 1 件。没配推送通道时 sender 返回 False，事件保持
 notification_status = failed，本地会明确播报「通知未成功发送」。
 """
+import inspect
 import queue
 import threading
 
 from event_manager import EVENT_TITLES
 
 
-def event_message(ev, to_backup=False):
+def event_message(ev, to_backup=False, backup_independent=True):
     title = EVENT_TITLES.get(ev["event_type"], ev["event_type"])
     hhmm = ev["created_at"][11:16] if len(ev["created_at"]) >= 16 else ""
-    prefix = "【备用联系人｜主联系人超时未认领】" if to_backup else ""
+    if to_backup and backup_independent:
+        prefix = "【备用联系人｜主联系人超时未认领】"
+    elif to_backup:
+        prefix = "【备用联系人｜主联系人超时未认领｜未配置独立备用通道，经主通道重发】"
+    else:
+        prefix = ""
     if ev["event_type"] == "sos":
         body = "老人按下了红色求助键，请立即联系老人；如无应答请拨打 120。"
     elif ev["event_type"] == "checkin_missed":
@@ -33,10 +39,34 @@ def event_message(ev, to_backup=False):
 class EventNotifier:
     def __init__(self, manager, sender=None):
         self.manager = manager
+        self._default_sender = sender is None
         if sender is None:
             from voice import push_family
             sender = push_family
         self.sender = sender
+
+    def _call_sender(self, text, event_id, to_backup=False):
+        """调用发送器。默认sender支持to_backup；测试自定义sender可只收event_id。"""
+        if self._default_sender:
+            return self.sender(text, event_id=event_id, to_backup=to_backup)
+        try:
+            params = inspect.signature(self.sender).parameters
+            accepts = ("to_backup" in params or any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()))
+        except (TypeError, ValueError):
+            accepts = False
+        if accepts:
+            return self.sender(text, event_id=event_id, to_backup=to_backup)
+        return self.sender(text, event_id=event_id)
+
+    def _backup_independent(self):
+        if not self._default_sender:
+            return True
+        try:
+            from voice import channel_summary
+            return bool(channel_summary().get("backup_configured"))
+        except Exception:  # noqa: BLE001
+            return False
 
     def send(self, event_id, to_backup=False, ts=None):
         """发送一次并写回结果。返回 (ok, error)。
@@ -47,15 +77,33 @@ class EventNotifier:
         ev = self.manager.get_event(event_id)
         if ev is None or ev["event_status"] == "closed":
             return False, "event not found or closed"
-        text = event_message(ev, to_backup=to_backup)
+        backup_independent = self._backup_independent() if to_backup else True
+        text = event_message(ev, to_backup=to_backup,
+                             backup_independent=backup_independent)
         notify_key = event_id if not to_backup else "%s#backup" % event_id
         try:
-            ok = bool(self.sender(text, event_id=notify_key))
+            ok = bool(self._call_sender(text, notify_key, to_backup=to_backup))
             err = ""
         except Exception as e:  # noqa: BLE001
             ok, err = False, str(e)
         self.manager.mark_notify_result(event_id, ok, error=err, ts=ts,
                                         to_backup=to_backup)
+        return ok, err
+
+    def send_message(self, msg_id, ts=None):
+        """发送主动确认完成等账本内非事件消息（family_messages）。"""
+        msg = self.manager.get_message(msg_id)
+        if msg is None:
+            return False, "message not found"
+        if msg["status"] == "sent":
+            return True, ""
+        notify_key = "MSG-%s" % msg["msg_key"]
+        try:
+            ok = bool(self._call_sender(msg["text"], notify_key))
+            err = ""
+        except Exception as e:  # noqa: BLE001
+            ok, err = False, str(e)
+        self.manager.mark_message_result(msg_id, ok, error=err, ts=ts)
         return ok, err
 
     def send_text(self, text):
@@ -80,12 +128,21 @@ class NotificationWorker:
         self._thread.start()
 
     def submit_event(self, event_id, to_backup=False):
-        key = (event_id, bool(to_backup))
+        key = ("event", event_id, bool(to_backup))
         with self._lock:
             if self._closed or key in self._inflight:
                 return False
             self._inflight.add(key)
         self.jobs.put(("event", event_id, bool(to_backup)))
+        return True
+
+    def submit_message(self, msg_id):
+        key = ("message", msg_id)
+        with self._lock:
+            if self._closed or key in self._inflight:
+                return False
+            self._inflight.add(key)
+        self.jobs.put(("message", msg_id, None))
         return True
 
     def submit_text(self, text):
@@ -128,6 +185,23 @@ class NotificationWorker:
                 except Exception:  # noqa: BLE001
                     pass
                 continue
+            if kind == "message":
+                msg_id = arg
+                try:
+                    ok, err = self.notifier.send_message(msg_id)
+                    self.results.put({
+                        "kind": "message", "msg_id": msg_id,
+                        "ok": ok, "error": err,
+                    })
+                except Exception as e:  # noqa: BLE001
+                    self.results.put({
+                        "kind": "message", "msg_id": msg_id,
+                        "ok": False, "error": str(e),
+                    })
+                finally:
+                    with self._lock:
+                        self._inflight.discard(("message", msg_id))
+                continue
             event_id, to_backup = arg, extra
             try:
                 ev = self.notifier.manager.get_event(event_id)
@@ -149,4 +223,4 @@ class NotificationWorker:
                 })
             finally:
                 with self._lock:
-                    self._inflight.discard((event_id, bool(to_backup)))
+                    self._inflight.discard(("event", event_id, bool(to_backup)))

@@ -1,0 +1,22 @@
+[Unit]
+Description=Guardian Star - Elderly Care Terminal (P0 SOS + Check-in)
+After=network-online.target sound.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# 按实际登录用户名 / 仓库路径修改
+User=pi
+WorkingDirectory=/home/pi/Guardian-Star-Elderly-Care
+# 令牌 / webhook / API key 放仓库外的环境文件（chmod 600），不要提交进 Git
+EnvironmentFile=-/home/pi/guardian.env
+ExecStart=/usr/bin/python3 /home/pi/Guardian-Star-Elderly-Care/src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --pin-sos 27 --checkin-times 9:00,20:00
+# 进程异常退出后自动拉起；这不等同于硬件看门狗（断电/死机仍需外部看护）
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

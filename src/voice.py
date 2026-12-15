@@ -26,11 +26,12 @@ PHRASES = {
     "sos":        "sos.wav",         # 紧急求助！请帮忙拨打 120 或联系家属！
     "checkin":    "checkin.wav",     # 奶奶，我来看看您。您拍一下手边的键，我就放心了。
     "sos_offline": "sos_offline.wav",  # 已收到求助，但当前通知未成功发送。
+    "unclaimed": "unclaimed.wav",  # 家人尚未确认求助，请再次按红键或请邻居帮忙。
 }
 
 # 某一句还没录时的退路。点名用 ask.wav 顶上：内容不完全贴合，
 # 但「有人在问」这件事必须发生 —— 不能因为少录一句就让点名变成哑巴。
-FALLBACK = {"checkin": "ask", "sos_offline": "sos"}
+FALLBACK = {"checkin": "ask", "sos_offline": "sos", "unclaimed": "sos"}
 
 
 def phrase_seconds(key):
@@ -216,7 +217,7 @@ def chat(text, timeout=20):
         return "我这边有点听不清，您再说一遍好不好？"
 
 
-def _push_channels():
+def _push_channels(role="primary"):
     """按优先级列出已配置的通道。配几个发几个——报警场景宁可重复一条。
 
     ① WECOM_WEBHOOK —— 企业微信群机器人（官方叫「消息推送」）。
@@ -231,32 +232,58 @@ def _push_channels():
     ④ SERVERCHAN_SENDKEY —— Server酱。免费只有 5 条/天，够测试不够日常，
        仅作最后兜底。
 
+    role="backup" 读取 GUARDIAN_BACKUP_ 前缀的同一组变量（例如
+    GUARDIAN_BACKUP_WECOM_WEBHOOK / GUARDIAN_BACKUP_PUSHPLUS_TOKEN），
+    让备用联系人可以是另一个群/另一个人。未配置时由 push_family 回退主通道。
+
     一个都没配时只打印。不假装送到。
     """
+    prefix = "GUARDIAN_BACKUP_" if role == "backup" else ""
+
+    def env(name):
+        return os.environ.get(prefix + name, "").strip()
+
     chans = []
-    hook = os.environ.get("WECOM_WEBHOOK", "").strip()
+    hook = env("WECOM_WEBHOOK")
     if hook:
         chans.append(("wecom", hook))
-    token = os.environ.get("PUSHPLUS_TOKEN", "").strip()
+    token = env("PUSHPLUS_TOKEN")
     if token:
         chans.append(("pushplus", token))
-    spt = os.environ.get("WXPUSHER_SPT", "").strip()
+    spt = env("WXPUSHER_SPT")
     if spt:
         chans.append(("wxpusher_spt", spt))
     else:
-        app = os.environ.get("WXPUSHER_APPTOKEN", "").strip()
-        uids = os.environ.get("WXPUSHER_UID", "").strip()
+        app = env("WXPUSHER_APPTOKEN")
+        uids = env("WXPUSHER_UID")
         if app and uids:
             chans.append(("wxpusher", "%s|%s" % (app, uids)))
-    key = os.environ.get("SERVERCHAN_SENDKEY", "").strip()
+    key = env("SERVERCHAN_SENDKEY")
     if key:
         chans.append(("serverchan", key))
     return chans
 
 
-def _send_raw(text, attempts=3, timeout=10):
+def channel_summary():
+    """通道配置摘要（只列通道类型，不泄露 token/webhook）。"""
+    primary = [kind for kind, _ in _push_channels("primary")]
+    backup = [kind for kind, _ in _push_channels("backup")]
+    return {
+        "primary": primary,
+        "backup": backup,
+        "primary_configured": bool(primary),
+        "backup_configured": bool(backup),
+    }
+
+
+def _send_raw(text, attempts=3, timeout=10, role="primary"):
     """真正发送层（不含落库/队列）。返回 (ok, errors)。"""
-    chans = _push_channels()
+    chans = _push_channels(role)
+    if not chans and role == "backup":
+        # 未配置独立备用通道：回退主通道，但文案已明确标注，不冒充独立联系人
+        chans = _push_channels("primary")
+        if chans:
+            print("[PUSH] 未配置独立备用通道，改用主通道重发（消息内已标注）")
     if not chans:
         print("[PUSH] %s" % text)
         return False, ["no channel configured"]
@@ -289,7 +316,7 @@ def _send_raw(text, attempts=3, timeout=10):
     return False, errors
 
 
-def push_family(text, attempts=3, timeout=10, event_id=None):
+def push_family(text, attempts=3, timeout=10, event_id=None, to_backup=False):
     """推送给家属。按已配置的通道逐个发，任一成功即算送达。
 
     为什么不能只看 HTTP 200：PushPlus 在 token 过期、当日限额、内容被拦截时
@@ -300,13 +327,20 @@ def push_family(text, attempts=3, timeout=10, event_id=None):
     没配置任何通道就打印，并在文档里写明：此时本设备只有本地语音提醒。
     不要像某些方案那样，明明没有通知动作，却播报「已通知家属」。
 
+    to_backup=True 时优先走 GUARDIAN_BACKUP_* 独立备用通道；未配置则回退
+    主通道重发（调用方会在文案里明确标注「未配置独立备用通道」）。
+
     投递语义：
       - 同一 event_id 复用同一条待发记录；已 delivered 的直接返回 True，不重复发送；
       - 每次发送尝试写入 delivery_attempts（开始/结束时间、成功与否、错误）；
       - 不再在这里隐式 flush 旧 pending 行；事件层按同一 event_id 显式重试即可；
       - 失败保留 pending 供补发，>20s 才送达标 recovered（原始时间保留，不冒充实时）。
     """
-    if not _push_channels():
+    role = "backup" if to_backup else "primary"
+    chans = _push_channels(role)
+    if not chans and role == "backup":
+        chans = _push_channels("primary")
+    if not chans:
         print("[PUSH] %s" % text)
         return False
 
@@ -320,7 +354,7 @@ def push_family(text, attempts=3, timeout=10, event_id=None):
 
     row_id = q.enqueue("push", text, event_id=event_id)
     attempt_id = q.begin_attempt(row_id, event_id or "")
-    ok, errors = _send_raw(text, attempts=attempts, timeout=timeout)
+    ok, errors = _send_raw(text, attempts=attempts, timeout=timeout, role=role)
     err_text = "; ".join(str(e) for e in errors) or "all channels failed"
     q.finish_attempt(attempt_id, ok, "" if ok else err_text)
     if ok:

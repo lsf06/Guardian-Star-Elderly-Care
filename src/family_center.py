@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from event_manager import (DEFAULT_DB, EVENT_TITLES, STATUS_TEXTS,  # noqa: E402
                            EventManager)
+import voice  # noqa: E402
 
 PAGE = """<!doctype html>
 <html lang="zh-CN">
@@ -89,9 +90,7 @@ async function api(path, body) {
 async function act(id, action) {
   let body = {};
   if (action === 'ack') {
-    const role = prompt('请选择认领人：输入 1 = 主联系人，2 = 备用联系人', '1');
-    if (role === null) return;
-    body = {role: role.trim() === '2' ? 'backup' : 'primary'};
+    body = {};
   } else if (action === 'close') {
     const act = prompt('已确认的处理动作（必填）：例如 联系老人 / 前往查看 / 已联系其他帮助人员 / 其他', '联系老人');
     if (act === null) return;
@@ -137,6 +136,29 @@ function renderDevices(d) {
     + ' ｜ 最近未完成：' + esc(ts(ci.last_missed_at))
     + ' ｜ 连续未响应：' + esc(ci.missed_streak || 0) + ' 次'
     + '</div>';
+  const lm = ci.last_message;
+  if (lm) {
+    html += '<div class="meta">最近主动确认推送：<b>' + esc(notifyText(lm.status)) + '</b>'
+      + ' ｜ 生成：' + esc(ts(lm.created_at))
+      + ' ｜ 平台受理：' + esc(ts(lm.notified_at))
+      + ' ｜ 尝试 ' + esc(lm.attempts) + ' 次'
+      + (lm.last_error ? ' ｜ 最近错误：' + esc(lm.last_error) : '') + '</div>';
+  } else {
+    html += '<div class="meta">最近主动确认推送：暂无记录</div>';
+  }
+  const nc = d.notify_channels;
+  if (nc) {
+    const p = (nc.primary || []).join(', ') || '未配置';
+    const b = (nc.backup || []).join(', ') || '未配置';
+    html += '<div class="meta">通知通道：主联系人 <b>' + esc(p) + '</b>'
+      + ' ｜ 备用联系人 <b>' + esc(b) + '</b>';
+    if (!nc.primary_configured) {
+      html += ' <span class="badge warn">未配置任何推送通道</span>：仅本地语音提醒，不会假装已通知';
+    } else if (!nc.backup_configured) {
+      html += ' <span class="badge warn">未配置独立备用通道</span>：超时升级通知经主通道重发，消息内已标注';
+    }
+    html += '</div>';
+  }
   if (d.boot && d.boot.last_boot_at) {
     html += '<div class="meta">设备最近启动：' + esc(ts(d.boot.last_boot_at))
       + ' ｜ 累计启动 ' + esc(d.boot.boot_count || 0) + ' 次</div>';
@@ -263,6 +285,16 @@ class FamilyHandler(BaseHTTPRequestHandler):
         self._send(code, json.dumps(obj, ensure_ascii=False))
 
     def do_GET(self):
+        try:
+            self._handle_get()
+        except Exception as e:  # noqa: BLE001
+            sys.stderr.write("[family_center] GET 异常：%r\n" % (e,))
+            try:
+                self._json(500, {"ok": False, "error": "服务器内部错误"})
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _handle_get(self):
         parsed = urlparse(self.path)
         if not self._authorized(parsed):
             return self._json(401, {"ok": False, "error": "需要 token"})
@@ -271,6 +303,13 @@ class FamilyHandler(BaseHTTPRequestHandler):
         if parsed.path == "/api/state":
             em = self.manager
             events = [event_json(e) for e in em.list_events(limit=50)]
+            checkin = em.checkin_summary()
+            checkin["last_message"] = em.latest_message("checkin_ok")
+            try:
+                channels = voice.channel_summary()
+            except Exception:  # noqa: BLE001
+                channels = {"primary": [], "backup": [],
+                            "primary_configured": False, "backup_configured": False}
             return self._json(200, {
                 "ok": True,
                 "now": datetime.now().isoformat(timespec="seconds"),
@@ -278,7 +317,8 @@ class FamilyHandler(BaseHTTPRequestHandler):
                 "status_text": em.status_summary(),
                 "events": events,
                 "devices": em.list_device_health(),
-                "checkin": em.checkin_summary(),
+                "checkin": checkin,
+                "notify_channels": channels,
                 "boot": {
                     "boot_count": int(em.get_state("boot_count", "0") or 0),
                     "last_boot_at": em.get_state("last_boot_at", ""),
@@ -287,6 +327,16 @@ class FamilyHandler(BaseHTTPRequestHandler):
         self._json(404, {"ok": False, "error": "not found"})
 
     def do_POST(self):
+        try:
+            self._handle_post()
+        except Exception as e:  # noqa: BLE001
+            sys.stderr.write("[family_center] POST 异常：%r\n" % (e,))
+            try:
+                self._json(500, {"ok": False, "error": "服务器内部错误"})
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _handle_post(self):
         parsed = urlparse(self.path)
         role = self._auth_role(parsed)
         if role is None:

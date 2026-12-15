@@ -20,6 +20,7 @@ from event_manager import EventManager     # noqa: E402
 from notifier import EventNotifier, NotificationWorker  # noqa: E402
 from sos_service import SosService         # noqa: E402
 from health import HeartbeatClient         # noqa: E402
+from reminders import UnclaimedReminder, reminder_text  # noqa: E402
 import voice                               # noqa: E402
 
 # 陪聊必须是旁路。它一旦阻塞主循环，雷达就不再被读取、状态机就不再推进，
@@ -98,6 +99,8 @@ def main():
                     help="备用联系人超过多少秒仍未认领 -> 标记无人认领（不自动关闭）")
     ap.add_argument("--notify-retry", type=float, default=20.0,
                     help="通知失败后多少秒重试一次（断网恢复后补发）")
+    ap.add_argument("--unclaimed-remind", type=float, default=600.0,
+                    help="无人认领事件每隔多少秒在本地再次语音提示（默认 600 秒）")
     ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="off",
                     help="第一代最小原型默认关闭陪聊（P2 可选）")
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
@@ -138,6 +141,7 @@ def main():
     print("[BOOT] 设备启动第 %d 次（%s），已写入重启记录" % (
         boot["boot_count"], boot["boot_at"]))
     worker = NotificationWorker(EventNotifier(em))
+    reminder = UnclaimedReminder(em, interval=args.unclaimed_remind)
 
     ser_ref = {"ser": None}
     ser_lock = threading.Lock()
@@ -190,6 +194,8 @@ def main():
             if ev["notification_status"] in ("pending", "failed", "retrying"):
                 worker.submit_event(ev["event_id"],
                                     to_backup=(ev["escalated_to"] == "backup"))
+    for msg in em.pending_messages():
+        worker.submit_message(msg["id"])
 
     offline_announced = set()
     last_sweep = last_retry = 0.0
@@ -295,7 +301,8 @@ def main():
             elif kind == "checkin_ok":
                 # 诚实话术：只记录「今日已完成主动确认」，不叫「今日平安」。
                 em.mark_checkin_ok(now)
-                worker.submit_text(text)
+                msg = em.queue_checkin_ok(text, ts=now)
+                worker.submit_message(msg["id"])
             elif kind == "fault":
                 ev = em.create_event("device_fault", detail=text,
                                      device_id=args.device_name, ts=now)
@@ -319,6 +326,11 @@ def main():
 
         # 通知结果回传：SOS 发送失败必须明确播报「未成功发送」，不能假装已通知家人
         for r in worker.drain_results():
+            if r.get("kind") == "message":
+                if not r["ok"]:
+                    print("[MSG] 主动确认消息发送失败（id=%s）：%s"
+                          % (r["msg_id"], r["error"]))
+                continue
             if r["ok"]:
                 continue
             if (r["event_type"] == "sos" and not r["to_backup"]
@@ -346,6 +358,13 @@ def main():
                 else:
                     print("[EVENT] 事件 %s 仍无人认领（保持待处理，不自动关闭）" % eid)
 
+        # 无人认领本地周期提示：家属端可能一直没人看，设备端按间隔再次语音提醒
+        for ev in reminder.due_events(now):
+            reminder.mark_reminded(ev["event_id"], now)
+            print("[EVENT] 事件 %s 仍无人认领 -> 本地再次提示" % ev["event_id"])
+            _announce(g, ser_ref.get("ser"), reminder_text(ev), "unclaimed",
+                      interrupt=True, ser_lock=ser_lock)
+
         # 通知失败/待发：按指数退避重试，断网恢复后补发
         if now - last_retry >= args.notify_retry:
             last_retry = now
@@ -355,6 +374,10 @@ def main():
                     worker.submit_event(
                         ev["event_id"],
                         to_backup=(ev["escalated_to"] == "backup"))
+            for msg in em.pending_messages():
+                delay = retry_delay(msg["attempts"], args.notify_retry)
+                if now - msg["updated_ts"] >= delay:
+                    worker.submit_message(msg["id"])
 
     try:
         while True:

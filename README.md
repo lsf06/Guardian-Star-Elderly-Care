@@ -20,11 +20,12 @@
 ## 它做什么
 
 - **红键 SOS（P0，最高优先级）**：独立线程处理（`sos_service.py`），不依赖雷达串口、不依赖主循环空闲、不依赖云端语音模型；雷达串口打不开时程序不退出仍可按键，按下即落盘事件并由后台通知。断网时本地记录并明确播报「当前通知未成功发送」，不播报「已通知家人」；重复按键不重复建单/推送。
-- **主动确认（P0）**：按家庭可配置的计划（9:00 / 20:00 只是原型的默认值）语音请老人拍键确认；未完成确认则升级通知家属。绿键只证明「本次主动确认完成」，不证明老人安全。
-- **家属响应闭环（P0，代码已写，软件测试通过；真机未运行）**：统一事件管理 + 主联系人/备用联系人 + 超时未认领升级 + 处理记录；极简家属端「守护星 · 家庭事件中心」网页（已收到通知 / 我正在联系老人 / 我正在前往或已联系其他帮助人员 / 已确认处理结果），**仅点已收到不能关闭事件**。
+- **主动确认（P0）**：按家庭可配置的计划（9:00 / 20:00 只是原型的默认值）语音请老人拍键确认；未完成确认则升级通知家属。绿键只证明「本次主动确认完成」，不证明老人安全；完成消息先写入 `family_messages` 账本再推送，失败保留待发并按退避重试。
+- **家属响应闭环（P0，代码已写，软件测试通过；真机未运行）**：统一事件管理 + 主联系人/备用联系人 + 超时未认领升级 + 处理记录；极简家属端「守护星 · 家庭事件中心」网页（已收到通知 / 我正在联系老人 / 我正在前往或已联系其他帮助人员 / 已确认处理结果），**仅点已收到不能关闭事件**；主/备联系人均未认领时本地周期再次提示。
 - **雷达异常迹象询问（P1 辅助）**：LD2410C 雷达发现「原本可见，现在不可观测」且门未开，先语音询问；它只是异常迹象，不是危险检测，验证后启用。
 - **设备故障（P0）**：断网 / 断流 / 重启后如实记录并恢复；5 s 无帧判 FAULT（设备不可观测），不与「目标不可观测」合并。
-- **家属通知**：企业微信群机器人 / WxPusher / PushPlus / Server酱，配几个发几个；不配就只打印，不假装送到。配法见 [docs/微信推送配置.md](docs/微信推送配置.md)。
+- **家属通知**：企业微信群机器人 / WxPusher / PushPlus / Server酱，配几个发几个；支持 `GUARDIAN_BACKUP_*` 独立备用通道（未配置时回退主通道并在消息前缀明确标注，不冒充独立联系人）；不配就只打印，不假装送到。配法见 [docs/微信推送配置.md](docs/微信推送配置.md)。
+- **进程守护与运维**：`deploy/*.service` systemd 进程守护（未真机执行）、`tools/soak_test.py` 软件长跑、`tools/metrics.py` 只读指标脚本（空库不编造比率）。
 - **明确不做**：自动跌倒识别、呼吸/心率监测、全屋覆盖、医疗建议、AI 陪聊（P2 可选扩展，移出第一代 MVP）。
 
 ### 第一代要回答的问题
@@ -44,7 +45,7 @@
 | 层 | 组成 | 代码位置 | 当前状态 |
 |---|---|---|---|
 | P0 主动求助与确认 | 红键 SOS、绿键确认、定时主动确认 | `src/sos_service.py` 独立线程；`src/guardian.py` 主动确认分支 | 软件测试通过；真机未运行 |
-| 统一事件中心 | 事件落盘、通知、认领、处理、关闭 | `src/event_manager.py` / `src/notifier.py` / `src/family_center.py` / `src/delivery.py` | 软件测试通过；真实推送与浏览器点击未验证 |
+| 统一事件中心 | 事件落盘、通知、认领、处理、关闭、无人认领提示、进程守护与指标 | `src/event_manager.py` / `src/notifier.py` / `src/family_center.py` / `src/delivery.py` / `src/reminders.py` / `deploy/` / `tools/metrics.py` | 软件测试通过；真实推送、浏览器点击、systemd 真机未验证 |
 | P1 环境感知辅助 | LD2410C 雷达静默、门磁离家、按键消解、每日点名 | `src/guardian.py` / `src/ld2410.py` | 状态机已有，`mock_run` 回归通过；阈值未标定，真机未运行 |
 
 `guardian.py` 仍保留旧的雷达静默判定、门磁离家判断、按键消解、每日点名，但它们属于 P1 环境感知辅助触发，升级后统一进入事件中心；红键 SOS 由 `sos_service` 直接落盘/通知/播报，不经过雷达串口或旧状态机。这样以后更换传感器或主控，不需要重写核心求助业务。
@@ -76,31 +77,43 @@ python src/install_check.py                       # 安装自检三态：ready /
 
 | 模块 | 作用 |
 |---|---|
-| [src/event_manager.py](src/event_manager.py) | 统一事件管理层：sos / checkin_missed / radar_anomaly / device_fault 四类事件落 SQLite（`data/guardian_events.db`），通知状态、认领、处理动作、关闭时间、主/备联系人超时升级；记录通知日志（`notify_log`）、平台受理/联系/前往/关闭与无人认领时间戳、连续未响应次数、设备心跳（`device_health`）与启动次数；旧库自动补列迁移 |
-| [src/notifier.py](src/notifier.py) | 后台通知线程：先落盘再发送；发送结果写回事件的 `notification_status`；通知按事件 ID 幂等、断网失败标记 `failed` 并按退避重试；正常退出时排空队列 |
+| [src/event_manager.py](src/event_manager.py) | 统一事件管理层：sos / checkin_missed / radar_anomaly / device_fault 四类事件落 SQLite（`data/guardian_events.db`），通知状态、认领、处理动作、关闭时间、主/备联系人超时升级；记录通知日志（`notify_log`）、平台受理/联系/前往/关闭与无人认领时间戳、连续未响应次数、设备心跳（`device_health`）与启动次数；新增 `family_messages` 表记录主动确认完成等非事件消息（`msg_key` 幂等、发送状态/尝试次数/错误、重启恢复待发）；旧库自动补列迁移 |
+| [src/notifier.py](src/notifier.py) | 后台通知线程：先落盘再发送；发送结果写回事件的 `notification_status`；通知按事件 ID 幂等、断网失败标记 `failed` 并按退避重试；备用通知使用 `事件ID#backup` 幂等键；主动确认完成消息走 `send_message` 入账发送；正常退出时排空队列 |
 | [src/sos_service.py](src/sos_service.py) | 红键 SOS 独立服务：GPIO 回调只入队，独立线程负责事件落盘、通知提交、可打断普通播报的本地语音；重复按键在未关闭/短窗口内不重复建单与推送 |
-| [src/delivery.py](src/delivery.py) | 投递队列：按 `event_id` 幂等复用待发记录；每次发送尝试记录开始/结束时间与结果（`delivery_attempts`）；离线补发不重复发送 |
-| [src/family_center.py](src/family_center.py) | 极简家属端网页「守护星 · 家庭事件中心」（标准库 http.server，无额外依赖）：① 我已收到通知 ② 我正在联系老人 ③ 我正在前往 / 已联系其他帮助人员 ④ 已确认处理结果；**仅点已收到不能关闭事件，必须填处理动作**；展示设备心跳在线/离线、最近主动确认与各步骤响应时间；主/备独立 token 角色；对外监听无 token 拒绝启动 |
+| [src/delivery.py](src/delivery.py) | 投递队列：按 `event_id` 幂等复用待发记录；每次发送尝试记录开始/结束时间与结果（`delivery_attempts`）；离线补发不重复发送；默认库路径为基于仓库根目录的绝对路径 |
+| [src/family_center.py](src/family_center.py) | 极简家属端网页「守护星 · 家庭事件中心」（标准库 http.server，无额外依赖）：① 我已收到通知 ② 我正在联系老人 ③ 我正在前往 / 已联系其他帮助人员 ④ 已确认处理结果；**仅点已收到不能关闭事件，必须填处理动作**；角色由 token 决定（页面不再弹角色选择）；展示设备心跳在线/离线、最近主动确认推送、主动确认完成消息状态、主/备通知通道配置与各步骤响应时间；未预期异常返回 500 JSON 兜底；对外监听无 token 拒绝启动 |
+| [src/reminders.py](src/reminders.py) | 无人认领事件周期本地提示：主/备联系人均未认领且超过间隔（默认 600 s）时再次本地播报，语音键 `unclaimed`（未单独录音时回退 `sos.wav`） |
 | [src/health.py](src/health.py) | 设备心跳客户端：本地共享 SQLite 或 HTTP `/api/heartbeat` 上报设备在线状态，心跳失败只记录不影响 SOS 与本地主动确认 |
 | [src/install_check.py](src/install_check.py) | 安装自检三态：`ready` / `degraded`（缺硬件，可跑仿真）/ `not_ready`（必需项缺失） |
-| [src/guardian_main.py](src/guardian_main.py) | 硬件入口：SOS 独立线程；雷达串口打不开时不退出并自动重连；到点主动确认可配置（`--answer-window` / `--checkin-grace` / `--pause-checkin`）；记录启动次数并上报心跳；雷达 FAULT 时仍执行定时主动确认与绿键确认；主循环单次异常不退出；通知失败指数退避重试、主/备联系人超时升级 |
+| [src/guardian_main.py](src/guardian_main.py) | 硬件入口：SOS 独立线程；雷达串口打不开时不退出并自动重连；到点主动确认可配置（`--answer-window` / `--checkin-grace` / `--pause-checkin`）；确认完成消息入账并推送/重试；`--unclaimed-remind` 无人认领周期提示；记录启动次数并上报心跳；雷达 FAULT 时仍执行定时主动确认与绿键确认；主循环单次异常不退出；通知失败指数退避重试、主/备联系人超时升级 |
+| [src/voice.py](src/voice.py) | 本地语音与推送通道：安全播报只走本地 WAV（`unclaimed` / `sos_offline` 未单独录音时回退 `sos.wav`）；支持 `GUARDIAN_BACKUP_*` 独立备用通道与通道摘要（只列类型不泄露密钥） |
+| [deploy/README.md](deploy/README.md) | systemd 进程守护：`guardian.service` / `family-center.service`（`Restart=always`，环境变量从 `guardian.env` 读取，不写入仓库）；仅提供文件与步骤，**未在真机执行** |
+| [tools/soak_test.py](tools/soak_test.py) | 无硬件软件长跑：临时 SQLite + 家属端 HTTP + SOS/消息/无人认领提示，检查异常、SQLite `integrity_check`、线程数、内存在检查点（只验证软件稳态，不等于 24 h 老化） |
+| [tools/metrics.py](tools/metrics.py) | 只读指标脚本：事件数量/类型/状态、通知尝试与成功率、响应时间、关闭率、无人认领率、主动确认消息送达；空库如实输出「无样本/不计算比率」，不编造 |
 
 ```bash
 # 家属端网页（本机 127.0.0.1:8080；手机访问需 --host 0.0.0.0 --token，无 token 拒绝启动）
 python src/family_center.py
 python src/family_center.py --host 0.0.0.0 --port 8080 --token 123456 --backup-token 654321
 
-# 硬件入口（新增参数；--pin-sos 27 必须显式传）
-python src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --pin-sos 27   --checkin-times "9:00,20:00" --answer-window 30 --checkin-grace 1800 --device-name "客厅设备"   --primary-timeout 300 --backup-timeout 600 --heartbeat-interval 15
+# 硬件入口（新增参数；--pin-sos 27 必须显式传；--unclaimed-remind 默认 600 秒）
+python src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --pin-sos 27 \
+  --checkin-times "9:00,20:00" --answer-window 30 --checkin-grace 1800 --device-name "客厅设备" \
+  --primary-timeout 300 --backup-timeout 600 --unclaimed-remind 600 --heartbeat-interval 15
 
 # 软件测试（无需硬件、不联网）
 python tests/test_prototype.py          # 16 项：事件层/通知/主动确认/家属端 HTTP
 python tests/test_sos_independence.py   # 9 项：SOS 独立性/音频打断/重复按键/退出排空
 python tests/test_delivery.py           # 11 项：投递幂等/尝试记录/补传边界
 python tests/test_second_batch.py       # 21 项：响应时间/通知日志/心跳/主动确认体验/雷达解耦/家属端安全
+python tests/test_third_batch.py        # 19 项：独立备用通道/确认消息入账/无人认领提示/健壮性/指标/软件长跑
+
+# 运维脚本（无需硬件、不联网）
+python tools/metrics.py --db data/guardian_events.db   # 指标汇总（加 --json 输出 JSON）
+python tools/soak_test.py --duration 30 --interval 0.5 # 软件长跑（临时库，验证后清理）
 ```
 
-模块级真实状态：事件持久化与关闭规则、通知失败如实记录、主/备联系人升级（**当前备用通知仍走同一推送通道加前缀，不是独立联系人地址**）、无人认领不自动关闭、主动确认时间/应答窗口/宽限/暂停可配置、雷达 FAULT 下主动确认与绿键确认、SOS 独立于雷达主循环与语音阻塞、设备心跳与离线判定、响应时间统计、主/备 token 角色（均已通过软件测试）。**真机未运行**（硬件未到货）、未做真实推送发送测试、浏览器点击与真机断电/看门狗未验证。
+模块级真实状态：事件持久化与关闭规则、通知失败如实记录、主/备联系人升级、**独立备用通知通道（`GUARDIAN_BACKUP_*`；未配置时回退主通道并在消息前缀标注，真实推送未测试）**、主动确认完成消息入账与失败重试补发、无人认领本地周期提示、无人认领不自动关闭、主动确认时间/应答窗口/宽限/暂停可配置、雷达 FAULT 下主动确认与绿键确认、SOS 独立于雷达主循环与语音阻塞、设备心跳与离线判定、响应时间统计、主/备 token 角色、家属端通道/确认推送状态展示、指标脚本与软件长跑（均已通过软件测试）。**真机未运行**（硬件未到货）、未做真实推送发送测试、浏览器点击未验证、systemd unit 未在真机执行、软件长跑仅 30 s 不等于 24 h 老化、硬件看门狗未实现。
 
 ## 接真硬件
 
@@ -150,12 +163,12 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 部分 | 状态 | 说明 |
 |---|---|---|
 | 状态机 + 协议解析 | 完成 | 协议自检全过；`mock_run.py` 剧本与回归通过 |
-| 第一代事件层 / SOS / 主动确认 / 家属闭环 | 代码完成，软件测试通过 | `test_prototype.py` 16 项 + `test_sos_independence.py` 9 项 + `test_delivery.py` 11 项 + `test_second_batch.py` 21 项通过；真机、真实推送、浏览器点击未运行 |
+| 第一代事件层 / SOS / 主动确认 / 家属闭环 | 代码完成，软件测试通过 | `test_prototype.py` 16 项 + `test_sos_independence.py` 9 项 + `test_delivery.py` 11 项 + `test_second_batch.py` 21 项 + `test_third_batch.py` 19 项，共 76 项通过；真机、真实推送、浏览器点击、systemd 未运行 |
 | 无硬件 / 键盘演示 | 完成 | `mock_run.py`、`demo_keyboard.py`、演示录屏已入库 |
 | 硬件 | **未到货** | 必购 157 元，到货后按 checklist 验收 |
 | 真实采集数据 | **0 行** | `data/` 下 CSV 是合成数据（带 `is_synthetic=1`），不能当实测 |
 | 指标实测 | **待填** | 没有数据之前不填数字，见 [docs/测试记录.md](docs/测试记录.md) |
-| 语音素材 | 已完成 | 7 段真人录音（16 kHz 单声道 WAV + 手机源 m4a 同目录）；答辩前逐句试听确认没配错 |
+| 语音素材 | 已完成 | 7 段真人录音（16 kHz 单声道 WAV + 手机源 m4a 同目录）；`unclaimed` / `sos_offline` 未单独录音时回退 `sos.wav`；答辩前逐句试听确认没配错 |
 | AI 陪聊 | 代码通，环境未配 | 麦克风、`vosk` 模型、API key 到齐即可；不接安全链路 |
 | 图片 / 实拍 | 概念图 | 6 张为 AI 生成示意图（带水印），无实物照片，无 App |
 | 用户访谈 | **0 人** | 访谈包已备好，见 [docs/访谈执行包.md](docs/访谈执行包.md) |
@@ -164,7 +177,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 
 - **不做跌倒识别**。倒地的人仍在呼吸，雷达照样看得见；由每日点名兜底。
 - **一台只覆盖一个房间**，门磁只贴一扇门；卫生间与跨房间是盲区。
-- **断电即失效**：树莓派整体断电/死机无法由本机自行上报；已实现设备心跳与家属端离线判定（软件测试通过，真机断电/看门狗未验证），离线只能在心跳超时后被家属端发现。断网时本地记录并在恢复后按事件幂等重试补发，但无已读回执。安全播报用本地预录 WAV，不依赖云端。
+- **断电即失效**：树莓派整体断电/死机无法由本机自行上报；已实现设备心跳与家属端离线判定（软件测试通过，真机断电/看门狗未验证），离线只能在心跳超时后被家属端发现。断网时本地记录并在恢复后按事件幂等重试补发，但无已读回执。安全播报用本地预录 WAV，不依赖云端。`deploy/*.service` 的 `Restart=always` 只处理进程退出，不解决卡死/断电/SD 损毁，且尚未在真机执行；硬件看门狗未实现；`tools/soak_test.py` 30 s 软件长跑不等于 24 h 连续运行验证。
 - 推荐摆放 2–4 m（官方标称下限 0.75 m；<1.5 m 需先实测）。
 - 不宣称符合 MZ/T 238—2025（推荐性标准），仅参照其功能框架。
 
@@ -198,7 +211,8 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 
 ```
 ├── src/              # 协议解析、状态机、演示、采集、推送与陪聊
-├── tools/            # 录音体检、临时 TTS、市场爬虫、绘图
+├── tools/            # 录音体检、临时 TTS、市场爬虫、绘图、指标脚本 metrics.py、软件长跑 soak_test.py
+├── deploy/           # systemd 进程守护文件与部署说明（未真机执行）
 ├── audio/            # 7 段真人录音（16 kHz WAV + 手机源 m4a）
 ├── hardware/         # BOM、采购申请单、接线图
 ├── docs/             # 说明书、指标、决策、测试、答辩、审计与配图

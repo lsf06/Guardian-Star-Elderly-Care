@@ -1,0 +1,22 @@
+[Unit]
+Description=Guardian Star - Family Event Center (HTTP)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# 按实际登录用户名 / 仓库路径修改
+User=pi
+WorkingDirectory=/home/pi/Guardian-Star-Elderly-Care
+EnvironmentFile=-/home/pi/guardian.env
+# 对外监听必须设置 GUARDIAN_FAMILY_TOKEN（主联系人）/ 可选 GUARDIAN_BACKUP_TOKEN（备用联系人）；
+# 未设置 token 时会拒绝启动并反复重启，这是有意的安全行为。
+ExecStart=/usr/bin/python3 /home/pi/Guardian-Star-Elderly-Care/src/family_center.py --host 0.0.0.0 --port 8080
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
