@@ -16,6 +16,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ld2410 import Decoder                 # noqa: E402
 from guardian import Config, Guardian      # noqa: E402
+from event_manager import EventManager     # noqa: E402
+from notifier import EventNotifier, NotificationWorker  # noqa: E402
 import voice                               # noqa: E402
 
 # 陪聊必须是旁路。它一旦阻塞主循环，雷达就不再被读取、状态机就不再推进，
@@ -35,7 +37,19 @@ def main():
     ap.add_argument("--door-open-level", type=int, default=1, choices=[0, 1],
                     help="开门时 DO 的电平。用 test_door.py 实测后再设，不要凭猜")
     ap.add_argument("--silence", type=float, default=90.0)
-    ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="text")
+    ap.add_argument("--checkin-times", default="9:00,20:00",
+                    help="主动确认计划（按家庭可配置，逗号分隔 24 小时制；9:00,20:00 仅默认）")
+    ap.add_argument("--device-name", default="客厅设备")
+    ap.add_argument("--events-db", default=None,
+                    help="统一事件库路径（默认 data/guardian_events.db 或 GUARDIAN_EVENTS_DB）")
+    ap.add_argument("--primary-timeout", type=float, default=300.0,
+                    help="主联系人超过多少秒未认领 -> 通知备用联系人")
+    ap.add_argument("--backup-timeout", type=float, default=600.0,
+                    help="备用联系人超过多少秒仍未认领 -> 标记无人认领（不自动关闭）")
+    ap.add_argument("--notify-retry", type=float, default=20.0,
+                    help="通知失败后多少秒重试一次（断网恢复后补发）")
+    ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="off",
+                    help="第一代最小原型默认关闭陪聊（P2 可选）")
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
     args = ap.parse_args()
 
@@ -81,12 +95,27 @@ def main():
             sos_btn = Button(args.pin_sos, pull_up=True, bounce_time=0.05)
             sos_btn.when_pressed = lambda: sos.__setitem__("flag", True)
 
-    cfg = Config(silence=args.silence)
+    cfg = Config(silence=args.silence, checkin_times=args.checkin_times)
     g = Guardian(cfg, t0=time.time())
     dec = Decoder()
     last_state = 0
 
-    print("启动。silence=%.0fs，门磁 Pin%d，按键 Pin%d" % (cfg.silence, args.pin_door, args.pin_button))
+    em = EventManager(args.events_db)
+    worker = NotificationWorker(EventNotifier(em))
+    opened = em.open_events()
+    if opened:
+        print("[EVENT] 恢复未关闭事件 %d 条：%s" % (
+            len(opened), ", ".join(e["event_id"] for e in opened)))
+        for ev in opened:
+            if ev["notification_status"] in ("pending", "failed", "retrying"):
+                worker.submit_event(ev["event_id"],
+                                    to_backup=(ev["escalated_to"] == "backup"))
+
+    offline_announced = set()
+    last_sweep = last_retry = 0.0
+    print("启动。silence=%.0fs，主动确认计划 %s，门磁 Pin%d，按键 Pin%d，事件库 %s" % (
+        cfg.silence, ["%g" % h for h in cfg.checkin_times],
+        args.pin_door, args.pin_button, em.db_path))
     try:
         while True:
             now = time.time()
@@ -111,33 +140,48 @@ def main():
             events = g.update(now, seen=(last_state != 0), door_open=door_open,
                               pressed=hit, frame_ok=bool(frames), now_tod=now_tod)
 
-            # SOS 优先级最高：不看雷达、不看门磁、不看状态机，按下就是按下
+            # SOS 优先级最高：不看雷达、不看门磁、不看状态机，按下就是按下。
+            # 先落盘事件、再后台通知（不等待语音播完），最后本地播报。
             if hit_sos:
-                voice.push_family("老人按下了求助键，请立即致电确认；如无应答请拨打 120。")
+                sos_ev = em.create_event("sos", detail="老人按下了 SOS 红色求助键",
+                                         device_id=args.device_name, ts=now)
+                print("[SOS] 事件 %s 已创建并落盘" % sos_ev["event_id"])
+                worker.submit_event(sos_ev["event_id"])
                 _announce(g, ser, "紧急求助！请帮帮这位老人，请帮忙拨打 120 或联系家属！", "sos")
-                print("[SOS] 已触发")
 
             for kind, text in events:
                 if kind == "ask":
                     _announce(g, ser, cfg.ask_text, "ask")
                 elif kind == "checkin":
-                    # 每日点名：雷达看得见人，但不知道他还能不能动。
-                    # 这是设备唯一能覆盖「人在、但动不了」的手段。
+                    # 主动确认：到点请老人按绿键回应；绿键只证明按得动、听到了。
                     _announce(g, ser, cfg.checkin_text, "checkin")
                 elif kind == "ask_again":
                     _announce(g, ser, cfg.ask_text_again, "ask_again")
                 elif kind == "resolved":
                     _announce(g, ser, cfg.resolved_text, "resolved")
                 elif kind == "escalate":
-                    voice.push_family(cfg.push_text)
+                    etype = ("checkin_missed" if g.ask_kind == "checkin"
+                             else "radar_anomaly")
+                    detail = ("约定时间未完成主动确认" if etype == "checkin_missed"
+                              else "雷达较长时间未观测到人且门未开（异常迹象）")
+                    ev = em.create_event(etype, detail=detail,
+                                         device_id=args.device_name, ts=now)
+                    print("[EVENT] %s -> %s" % (etype, ev["event_id"]))
+                    worker.submit_event(ev["event_id"])
                 elif kind == "checkin_ok":
-                    # 每天一条「今日平安」。它同时是两个东西：
-                    #   1) 家属要的日常安心；
-                    #   2) 死手开关 —— 哪天没收到，就是设备被拔了/坏了。
-                    # 所以这条必须真的发出去，只在本地计数等于没发。
-                    voice.push_family(text)
+                    # 诚实话术：只记录「今日已完成主动确认」，不叫「今日平安」。
+                    em.mark_checkin_ok(now)
+                    worker.submit_text(text)
                 elif kind == "fault":
+                    ev = em.create_event("device_fault", detail=text,
+                                         device_id=args.device_name, ts=now)
+                    print("[EVENT] device_fault -> %s" % ev["event_id"])
+                    worker.submit_event(ev["event_id"])
                     _announce(g, ser, "我这边的雷达好像没连上，请看一下线。", "fault")
+                elif kind == "recovered":
+                    closed = em.resolve_device_fault(now, args.device_name)
+                    if closed:
+                        print("[EVENT] 设备恢复，自动关闭故障事件 %s" % closed)
                 elif kind == "startup":
                     print("[提示] " + text)
                 elif kind == "away":
@@ -146,6 +190,40 @@ def main():
                     spawn_chat(args)
                 else:
                     print("[%s] %s" % (kind, text))
+
+            # 通知结果回传：SOS 发送失败必须明确播报「未成功发送」，不能假装已通知家人
+            for r in worker.drain_results():
+                if r["ok"]:
+                    continue
+                if (r["event_type"] == "sos" and not r["to_backup"]
+                        and r["event_id"] not in offline_announced):
+                    offline_announced.add(r["event_id"])
+                    print("[EVENT] SOS 通知未成功发送（事件 %s）：%s"
+                          % (r["event_id"], r["error"]))
+                    _announce(g, ser, "已收到求助，但当前通知未成功发送。"
+                              "我会继续尝试联系家人，请保持冷静。", "sos_offline")
+                else:
+                    print("[EVENT] 通知未成功发送（事件 %s）：%s"
+                          % (r["event_id"], r["error"]))
+
+            # 主/备联系人超时升级：无人认领保持待处理，绝不自动关闭
+            if now - last_sweep >= 5.0:
+                last_sweep = now
+                for action, eid in em.sweep_escalation(
+                        now, primary_timeout=args.primary_timeout,
+                        backup_timeout=args.backup_timeout):
+                    if action == "notify_backup":
+                        print("[EVENT] 事件 %s 主联系人超时未认领 -> 通知备用联系人" % eid)
+                        worker.submit_event(eid, to_backup=True)
+                    else:
+                        print("[EVENT] 事件 %s 仍无人认领（保持待处理，不自动关闭）" % eid)
+
+            # 通知失败/待发：按间隔重试，断网恢复后补发
+            if now - last_retry >= args.notify_retry:
+                last_retry = now
+                for ev in em.pending_notifications():
+                    worker.submit_event(
+                        ev["event_id"], to_backup=(ev["escalated_to"] == "backup"))
 
             time.sleep(0.02)
     except KeyboardInterrupt:

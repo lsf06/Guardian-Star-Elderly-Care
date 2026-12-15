@@ -40,3 +40,8 @@ data/refs/*.txt
 # 第17周：离线补发队列（运行时数据，不进仓库）
 data/_delivery.db
 data/_delivery.db-journal
+
+# 统一事件库与本地状态（运行时数据，不进仓库）
+data/guardian_events.db
+data/guardian_events.db-wal
+data/guardian_events.db-shm

@@ -24,11 +24,12 @@ PHRASES = {
     "away":       "away.wav",        # 您要出门呀？路上慢点。
     "sos":        "sos.wav",         # 紧急求助！请帮忙拨打 120 或联系家属！
     "checkin":    "checkin.wav",     # 奶奶，我来看看您。您拍一下手边的键，我就放心了。
+    "sos_offline": "sos_offline.wav",  # 已收到求助，但当前通知未成功发送。
 }
 
 # 某一句还没录时的退路。点名用 ask.wav 顶上：内容不完全贴合，
 # 但「有人在问」这件事必须发生 —— 不能因为少录一句就让点名变成哑巴。
-FALLBACK = {"checkin": "ask"}
+FALLBACK = {"checkin": "ask", "sos_offline": "sos"}
 
 
 def phrase_seconds(key):

@@ -19,10 +19,28 @@
 #   7. 每日点名：静默判定只抓得到「人从雷达里消失」，抓不到「人还在、但动不了」。
 #      —— 没有它，倒地不起仍在呼吸的人，设备到死都不会说一句话。
 #         点名把承诺从「无界」变成「有界」：最长到下一次点名，一定有人知道。
-#         它同时让「设备被拔掉」变成可观测事件：家属收不到「今日平安」。
+#         它同时让「设备被拔掉」变成可观测事件：家属收不到「今日已完成主动确认」。
 
 from collections import deque
 from dataclasses import dataclass
+
+
+def parse_checkin_times(value):
+    """把主动确认计划解析成小时数元组。支持 "9:00,20:00" 或 (9, 20) 等写法。"""
+    if value is None:
+        return ()
+    if isinstance(value, str):
+        items = [x.strip() for x in value.split(",") if x.strip()]
+    else:
+        items = list(value)
+    hours = []
+    for it in items:
+        if isinstance(it, str) and ":" in it:
+            h, m = it.split(":", 1)
+            hours.append(int(h) + int(m) / 60.0)
+        else:
+            hours.append(float(it))
+    return tuple(hours)
 
 
 @dataclass
@@ -49,9 +67,10 @@ class Config:
     # 但「倒地不起、仍在呼吸」的人，雷达一直看得见，占比判定永远不触发，
     # 于是设备对最危险的场景一言不发 —— 客户会当场问：那我买它干什么。
     # 点名把「无界盲区」变成「有界上限」：人在但不应答，最长到下一次点名必被发现。
-    # 它同时解决第二个问题：设备被拔掉/坏了，家属端收不到「今日平安」，
+    # 它同时解决第二个问题：设备被拔掉/坏了，家属端收不到「今日已完成主动确认」，
     # 也就成了可观测事件 —— 而这恰恰是市面设备最常见的真实死法。
-    checkin_times: tuple = (9, 20)   # 每天主动点名的整点（24 小时制）
+    # 主动确认计划：原型的默认值，家庭可配置（如 "7:30,21:00"）。9/20 只是默认。
+    checkin_times: tuple = (9, 20)
     checkin_text: str = "奶奶，我来看看您。您拍一下手边的键，我就放心了。"
     escalate_hold: float = 1800.0    # 点名升级后锁存多久，之后允许重新判定
     max_asks_per_visit: int = 2      # 同一次在家最多问候几次。
@@ -62,6 +81,10 @@ class Config:
     ask_text_again: str = "我有点担心，您按一下手边的键好吗？"
     resolved_text: str = "好的，您没事就好。"
     push_text: str = "老人较长时间未活动且未回应问候，建议致电确认。"
+    checkin_push_text: str = "今日尚未完成主动确认：老人未按键回应，请尽快联系确认。"
+
+    def __post_init__(self):
+        self.checkin_times = parse_checkin_times(self.checkin_times)
 
 
 def _crossed(prev, cur, target):
@@ -296,7 +319,9 @@ class Guardian:
         elif self.episode == "asking" and now - self.ep_start >= cfg.answer_window:
             self.episode = "escalated"
             self.counts["escalate"] += 1
-            ev.append(("escalate", cfg.push_text))
+            ev.append(("escalate",
+                       cfg.checkin_push_text if self.ask_kind == "checkin"
+                       else cfg.push_text))
 
         # 6.5) 到点点名 --------------------------------------------------
         # 这一条补的就是「人在、但一动不动也不应答」——静默判定永远抓不到它，
@@ -338,15 +363,16 @@ class Guardian:
 
     # ------------------------------------------------------------------
     def _checkin_ok(self, ev):
-        """记一次「今日平安」，并保证每次调用只产生一个事件。
+        """记一次「今日已完成主动确认」，并保证每次调用只产生一个事件。
 
         两条路径会走到这里：点名那一分钟正好按了键（checkin_due 分支），
         以及点名已经在进行中、老人隔了一分钟才按（episode 分支）。
-        两条都必须发——家属端要的是「今天有人应了」，不是「哪条路径应了」。
+        两条都必须发——家属端要的是「今天完成了主动确认」，不是「哪条路径完成了」。
+        绿键只证明老人按得动、听到了提醒，不证明安全。
         """
         self.counts["checkin_ok"] += 1
         if not any(k == "checkin_ok" for k, _ in ev):
-            ev.append(("checkin_ok", "今日平安：老人已按键确认。"))
+            ev.append(("checkin_ok", "今日已完成主动确认：老人已按键回应。"))
 
     def counts_inc(self, k):
         self.counts[k] = self.counts.get(k, 0) + 1

@@ -212,7 +212,7 @@ def main():
                     print(">>> 已推送家属（未配 PUSHPLUS_TOKEN 时只打印，不假装送到）")
                 elif kind == "checkin_ok":
                     voice.push_family(text)
-                    print(">>> 已推送「今日平安」")
+                    print(">>> 已推送「今日已完成主动确认」")
                 elif kind == "chat":
                     # 按键只负责「唤醒」，说什么是下一条指令（c 加一句话）。
                     print(">>> 老人想说话了。输入 c 加一句，例如：c我今天心里有点闷")
