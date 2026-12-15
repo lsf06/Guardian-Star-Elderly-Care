@@ -54,17 +54,22 @@ PAGE = """<!doctype html>
   .btns button:disabled { opacity: .4; cursor: not-allowed; }
   .result { margin-top: 8px; font-size: 13px; color: #137333; white-space: pre-wrap; }
   .err { color: #b91c1c; font-size: 13px; margin-top: 6px; }
+  .alert { margin: 12px 18px; padding: 10px 12px; background: #fde8e8; color: #b91c1c;
+           border-left: 4px solid #d93025; border-radius: 4px; font-size: 14px; font-weight: 600; }
   .hint { margin: 12px 18px; color: #6b7280; font-size: 12px; line-height: 1.6; }
 </style>
 </head>
 <body>
 <header><h1>守护星 · 家庭事件中心</h1></header>
 <div id="status" class="status">加载中…</div>
+<div id="alert" class="alert" style="display:none"></div>
+<div id="devices" class="card">设备与主动确认加载中…</div>
 <div id="events"></div>
 <div class="hint">
   说明：设备通知成功 ≠ 家属已确认；家属确认收到 ≠ 老人已得到帮助。
   仅点「我已收到通知」不能关闭事件，必须记录实际处理动作。
   主联系人超时未认领会自动通知备用联系人；仍无人认领会标记「无人认领」，事件保持待处理。
+  设备心跳超时只表示设备可能断电或断网，不等于老人异常。
 </div>
 <script>
 const TOKEN = new URLSearchParams(location.search).get('token') || '';
@@ -72,6 +77,8 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => (
     {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+function ts(s) { return s ? String(s).replace('T', ' ').slice(0, 19) : '—'; }
+function secs(v) { return (v == null) ? '—' : (v + ' 秒'); }
 async function api(path, body) {
   const opt = {method: body ? 'POST' : 'GET',
                headers: {'Content-Type': 'application/json', 'X-Guardian-Token': TOKEN}};
@@ -105,30 +112,82 @@ function notifyText(s) {
                retrying:'发送失败，正在重试'};
   return map[s] || s;
 }
+function renderDevices(d) {
+  const box = document.getElementById('devices');
+  let html = '';
+  const devs = d.devices || [];
+  if (!devs.length) {
+    html += '<div class="meta">暂无设备心跳记录（设备端未上报心跳时无法判断在线/离线）。</div>';
+  } else {
+    html += devs.map(v => {
+      const badge = v.online ? '<span class="badge ok">在线</span>'
+                             : '<span class="badge warn">离线/心跳超时</span>';
+      return '<div class="meta"><b>' + esc(v.device_id) + '</b> ' + badge
+        + ' ｜ 最后心跳：' + esc(ts(v.last_seen_at)) + '（' + esc(v.age_s) + ' 秒前）'
+        + ' ｜ 雷达：' + (v.radar_ok ? '正常' : '无输出')
+        + ' ｜ 启动次数：' + esc(v.boot_count)
+        + (v.boot_at ? ' ｜ 最近启动：' + esc(ts(v.boot_at)) : '')
+        + (v.note ? ' ｜ 备注：' + esc(v.note) : '') + '</div>';
+    }).join('');
+  }
+  const ci = d.checkin || {};
+  html += '<div class="meta">主动确认：<b>'
+    + (ci.today_done ? '今日已完成' : '今日尚未完成') + '</b>'
+    + ' ｜ 最近完成：' + esc(ts(ci.last_ok_at))
+    + ' ｜ 最近未完成：' + esc(ts(ci.last_missed_at))
+    + ' ｜ 连续未响应：' + esc(ci.missed_streak || 0) + ' 次'
+    + '</div>';
+  if (d.boot && d.boot.last_boot_at) {
+    html += '<div class="meta">设备最近启动：' + esc(ts(d.boot.last_boot_at))
+      + ' ｜ 累计启动 ' + esc(d.boot.boot_count || 0) + ' 次</div>';
+  }
+  box.innerHTML = html;
+}
 async function refresh() {
   try {
     const d = await api('/api/state');
     if (!d.ok) { document.getElementById('status').textContent = '错误：' + (d.error || ''); return; }
     document.getElementById('status').textContent = '当前状态：' + d.status_text;
+    renderDevices(d);
+    const events = (d.events || []).slice().sort((a, b) => {
+      const pa = (a.unclaimed && a.event_status !== 'closed') ? 0 : 1;
+      const pb = (b.unclaimed && b.event_status !== 'closed') ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+      return (b.created_ts || 0) - (a.created_ts || 0);
+    });
+    const unclaimedOpen = events.filter(e => e.unclaimed && e.event_status !== 'closed');
+    const alertBox = document.getElementById('alert');
+    if (unclaimedOpen.length) {
+      alertBox.style.display = 'block';
+      alertBox.textContent = '有 ' + unclaimedOpen.length + ' 条事件仍无人认领（主/备联系人均未确认），事件保持待处理，请立即处理。';
+    } else {
+      alertBox.style.display = 'none';
+    }
     const box = document.getElementById('events');
-    if (!d.events.length) {
+    if (!events.length) {
       box.innerHTML = '<div class="card">暂无事件记录。</div>';
       return;
     }
-    box.innerHTML = d.events.map(ev => {
+    box.innerHTML = events.map(ev => {
       const acked = ev.event_status === 'acknowledged' || ev.event_status === 'in_progress' || ev.event_status === 'closed';
       const closed = ev.event_status === 'closed';
-      const dis = closed ? 'disabled' : '';
+      const rt = ev.response_times || {};
       return '<div class="card ' + (ev.event_type === 'sos' ? 'sos ' : '') + (closed ? 'closed' : '') + '">'
         + '<div class="title">' + esc(ev.title) + '<span class="badge">' + esc(statusBadge(ev)) + '</span></div>'
         + '<div class="meta">' + esc(ev.device_id) + ' · 事件 ' + esc(ev.event_id)
-        + ' · ' + esc(ev.created_at.replace('T', ' ').slice(0, 19)) + '</div>'
+        + ' · ' + esc(ts(ev.created_at)) + '</div>'
         + '<div class="detail">' + esc(ev.detail || '（无补充说明）') + '</div>'
         + '<div class="meta">通知状态：<b>' + esc(notifyText(ev.notification_status)) + '</b>'
-        + (ev.acknowledged_by ? ' ｜ 认领人：' + esc(ev.acknowledged_by) + '（' + esc(ev.acknowledged_at.replace('T',' ').slice(0,19)) + '）' : '')
-        + (ev.escalated_to ? ' ｜ 已升级至备用联系人' : '')
-        + (ev.unclaimed ? ' ｜ <span class="badge warn">无人认领</span>' : '')
+        + ' ｜ 平台受理：' + esc(ts(ev.notified_at))
+        + (ev.acknowledged_by ? ' ｜ 认领人：' + esc(ev.acknowledged_by) + '（' + esc(ts(ev.acknowledged_at)) + '）' : '')
+        + (ev.contacted_at ? ' ｜ 联系老人：' + esc(ts(ev.contacted_at)) : '')
+        + (ev.enroute_at ? ' ｜ 前往/其他帮助：' + esc(ts(ev.enroute_at)) : '')
+        + (ev.escalated_to ? ' ｜ 已升级至备用联系人（' + esc(ts(ev.escalated_at)) + '）' : '')
+        + (ev.unclaimed ? ' ｜ <span class="badge warn">无人认领</span>' + (ev.unclaimed_at ? '（' + esc(ts(ev.unclaimed_at)) + '）' : '') : '')
         + '</div>'
+        + '<div class="meta">响应时间：受理→认领 ' + esc(secs(rt.notified_to_ack))
+        + ' ｜ 认领→联系 ' + esc(secs(rt.ack_to_contact))
+        + ' ｜ 认领→关闭 ' + esc(secs(rt.ack_to_close)) + '</div>'
         + '<div class="btns">'
         + '<button ' + (acked ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'ack\')">① 我已收到通知</button>'
         + '<button ' + (closed ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'contact\')">② 我正在联系老人</button>'
@@ -137,7 +196,7 @@ async function refresh() {
         + '</div>'
         + (ev.action_taken ? '<div class="result">处理动作：' + esc(ev.action_taken)
             + (ev.action_note ? ' ｜ 说明：' + esc(ev.action_note) : '')
-            + (closed ? ' ｜ 关闭时间：' + esc(ev.closed_at.replace('T',' ').slice(0,19)) : '') + '</div>' : '')
+            + (closed ? ' ｜ 关闭时间：' + esc(ts(ev.closed_at)) : '') + '</div>' : '')
         + '</div>';
     }).join('');
   } catch (e) {
@@ -155,22 +214,41 @@ setInterval(refresh, 3000);
 def event_json(ev):
     out = dict(ev)
     out["title"] = EVENT_TITLES.get(ev["event_type"], ev["event_type"])
+    out["response_times"] = EventManager.response_times(ev)
     return out
+
+
+def validate_bind(host, token, backup_token=""):
+    """对外监听必须设置 token，否则拒绝启动。返回错误信息或空字符串。"""
+    if host not in ("127.0.0.1", "localhost", "::1") and not (token or backup_token):
+        return ("拒绝启动：--host %s 会向局域网/公网开放，必须同时设置 --token"
+                "（或环境变量 GUARDIAN_FAMILY_TOKEN）。" % host)
+    return ""
 
 
 class FamilyHandler(BaseHTTPRequestHandler):
     manager = None
     token = ""
+    backup_token = ""
 
     def log_message(self, fmt, *args):
         sys.stderr.write("[family_center] %s\n" % (fmt % args))
 
-    def _authorized(self, parsed):
-        if not self.token:
-            return True
+    def _auth_role(self, parsed):
+        """返回认证角色：primary / backup / None。未设 token 时本机模式视为 primary。"""
+        if not self.token and not self.backup_token:
+            return "primary"
         header = self.headers.get("X-Guardian-Token", "")
         query = parse_qs(parsed.query).get("token", [""])[0]
-        return self.token in (header, query)
+        provided = header or query
+        if self.token and provided == self.token:
+            return "primary"
+        if self.backup_token and provided == self.backup_token:
+            return "backup"
+        return None
+
+    def _authorized(self, parsed):
+        return self._auth_role(parsed) is not None
 
     def _send(self, code, body, ctype="application/json; charset=utf-8"):
         data = body.encode("utf-8") if isinstance(body, str) else body
@@ -196,15 +274,25 @@ class FamilyHandler(BaseHTTPRequestHandler):
             return self._json(200, {
                 "ok": True,
                 "now": datetime.now().isoformat(timespec="seconds"),
+                "role": self._auth_role(parsed),
                 "status_text": em.status_summary(),
                 "events": events,
+                "devices": em.list_device_health(),
+                "checkin": em.checkin_summary(),
+                "boot": {
+                    "boot_count": int(em.get_state("boot_count", "0") or 0),
+                    "last_boot_at": em.get_state("last_boot_at", ""),
+                },
             })
         self._json(404, {"ok": False, "error": "not found"})
 
     def do_POST(self):
         parsed = urlparse(self.path)
-        if not self._authorized(parsed):
+        role = self._auth_role(parsed)
+        if role is None:
             return self._json(401, {"ok": False, "error": "需要 token"})
+        if parsed.path == "/api/heartbeat":
+            return self._handle_heartbeat()
         parts = [p for p in parsed.path.split("/") if p]
         if len(parts) != 4 or parts[0] != "api" or parts[1] != "events":
             return self._json(404, {"ok": False, "error": "not found"})
@@ -218,8 +306,12 @@ class FamilyHandler(BaseHTTPRequestHandler):
         em = self.manager
         try:
             if action == "ack":
-                role = body.get("role", "primary")
-                by = "备用联系人" if role == "backup" else "主联系人"
+                req_role = body.get("role", "primary")
+                # 备用联系人 token 不能把自己认领成主联系人
+                if role == "backup" or req_role == "backup":
+                    by = "备用联系人"
+                else:
+                    by = "主联系人"
                 ev = em.acknowledge(event_id, by=by)
             elif action == "contact":
                 ev = em.start_contact(event_id)
@@ -227,7 +319,8 @@ class FamilyHandler(BaseHTTPRequestHandler):
                 ev = em.start_enroute(event_id)
             elif action == "close":
                 ev = em.close_event(event_id, body.get("action_taken", ""),
-                                    note=body.get("note", ""))
+                                    note=body.get("note", ""),
+                                    closed_by=("备用联系人" if role == "backup" else "主联系人"))
             else:
                 return self._json(404, {"ok": False, "error": "未知操作"})
         except KeyError:
@@ -236,10 +329,35 @@ class FamilyHandler(BaseHTTPRequestHandler):
             return self._json(400, {"ok": False, "error": str(e)})
         self._json(200, {"ok": True, "event": event_json(ev)})
 
+    def _handle_heartbeat(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            body = json.loads(raw.decode("utf-8") or "{}")
+        except Exception:
+            return self._json(400, {"ok": False, "error": "请求体不是合法 JSON"})
+        device_id = str(body.get("device_id") or "客厅设备")[:64]
+        try:
+            radar_ok = bool(body.get("radar_ok", True))
+            note = str(body.get("note", ""))[:200]
+            ts = body.get("ts")
+            ts = float(ts) if ts is not None else None
+            boot_at = body.get("boot_at")
+            boot_at = float(boot_at) if boot_at is not None else None
+            boot_count = body.get("boot_count")
+            boot_count = int(boot_count) if boot_count is not None else None
+            health = self.manager.record_heartbeat(
+                device_id, ts=ts, radar_ok=radar_ok, note=note,
+                boot_at=boot_at, boot_count=boot_count)
+        except (TypeError, ValueError) as e:
+            return self._json(400, {"ok": False, "error": str(e)})
+        self._json(200, {"ok": True, "device": health})
 
-def make_server(manager, host="127.0.0.1", port=8080, token=""):
+
+def make_server(manager, host="127.0.0.1", port=8080, token="", backup_token=""):
     handler = type("BoundFamilyHandler", (FamilyHandler,),
-                   {"manager": manager, "token": token})
+                   {"manager": manager, "token": token,
+                    "backup_token": backup_token})
     return ThreadingHTTPServer((host, port), handler)
 
 
@@ -250,10 +368,18 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--db", default=None, help="事件库路径（默认 data/guardian_events.db）")
     ap.add_argument("--token", default=os.environ.get("GUARDIAN_FAMILY_TOKEN", ""),
-                    help="访问令牌；局域网开放时务必设置")
+                    help="主联系人访问令牌；局域网开放时务必设置")
+    ap.add_argument("--backup-token",
+                    default=os.environ.get("GUARDIAN_BACKUP_TOKEN", ""),
+                    help="可选：备用联系人令牌，用该令牌认领会记为「备用联系人」")
     args = ap.parse_args()
+    err = validate_bind(args.host, args.token, args.backup_token)
+    if err:
+        print(err)
+        return 2
     em = EventManager(args.db or os.environ.get("GUARDIAN_EVENTS_DB") or DEFAULT_DB)
-    srv = make_server(em, args.host, args.port, args.token)
+    srv = make_server(em, args.host, args.port, args.token,
+                      backup_token=args.backup_token)
     url_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     print("守护星 · 家庭事件中心已启动：http://%s:%d/%s"
           % (url_host, args.port, ("?token=" + args.token) if args.token else ""))
@@ -266,7 +392,8 @@ def main():
         print("\n已停止。")
     finally:
         srv.server_close()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

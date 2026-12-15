@@ -72,6 +72,8 @@ class Config:
     # 主动确认计划：原型的默认值，家庭可配置（如 "7:30,21:00"）。9/20 只是默认。
     checkin_times: tuple = (9, 20)
     checkin_text: str = "奶奶，我来看看您。您拍一下手边的键，我就放心了。"
+    checkin_grace: float = 1800.0    # 到点后若正忙/离家/故障，最多保留多久仍补问
+    checkin_paused: bool = False     # 暂停定时主动确认（不中断已在进行的一次）
     escalate_hold: float = 1800.0    # 点名升级后锁存多久，之后允许重新判定
     max_asks_per_visit: int = 2      # 同一次在家最多问候几次。
     #   设成 2：第一次问，没回应就升级；之后再问也不会有新信息，
@@ -115,6 +117,8 @@ class Guardian:
         self.hist = deque()         # (t, seen) 滑动窗口，用来算「看不到人」的占比
         self.tod_prev = None        # 上一次的「当天秒数」，用来判断有没有跨过点名时刻
         self.checkin_due = False    # 已跨过点名时刻，等一个「人在场」的时机
+        self.checkin_due_at = 0.0   # 到点时刻，用于 checkin_grace 过期判断
+        self.checkin_paused = bool(getattr(self.cfg, "checkin_paused", False))
         self.ask_kind = None        # "silence" 或 "checkin"：决定这次事件靠什么结束
         self.asked_again = False    # 本次事件里第二句补问说过了没有
         self.speech_end = 0.0       # 正在播报，播到这个时刻为止。期间的「看到人」不可信
@@ -159,17 +163,43 @@ class Guardian:
         cfg = self.cfg
         ev = []
 
-        # 1) 心跳 --------------------------------------------------------
         if frame_ok:
             self.last_frame = now
+
+        # 0) 有没有跨过点名时刻 -------------------------------------------
+        # 与雷达无关：雷达坏了/断流时，定时主动确认仍然必须发生。
+        if now_tod is not None:
+            if self.tod_prev is not None:
+                for hh in cfg.checkin_times:
+                    if _crossed(self.tod_prev, float(now_tod), float(hh) * 3600.0):
+                        if not (self.checkin_paused or cfg.checkin_paused) \
+                                and not self.checkin_due:
+                            self.checkin_due = True
+                            self.checkin_due_at = now
+            self.tod_prev = float(now_tod)
+
+        if (self.checkin_paused or cfg.checkin_paused) and self.checkin_due:
+            self.checkin_due = False
+        if self.checkin_due and now - self.checkin_due_at > cfg.checkin_grace:
+            self.checkin_due = False
+
+        # 1.5) resolved 冷却到期必须回到 None ------------------------------
+        if self.episode == "resolved" and now >= self.suppress_until:
+            self.episode = None
+            self.ask_kind = None
+
+        # 1) 心跳 --------------------------------------------------------
         if now - self.last_frame > cfg.heartbeat:
             if self.mode != "FAULT":
                 self.mode = "FAULT"
-                self.episode = None
-                self.ask_kind = None
+                # 静默询问依赖雷达，进 FAULT 就结束；主动确认不依赖雷达，保留。
+                if self.episode is not None and self.ask_kind != "checkin":
+                    self.episode = None
+                    self.ask_kind = None
                 self.counts["fault"] += 1
                 ev.append(("fault", "雷达超过 %d 秒没有输出，设备异常，请检查接线"
                            % int(cfg.heartbeat)))
+            self._fault_checkin(now, pressed, ev)
             return ev
         if self.mode == "FAULT":
             self.mode = "HOME"
@@ -186,25 +216,6 @@ class Guardian:
         if seen and now < self.speech_end:
             seen = False
         self.hist.append((now, seen))
-
-        # 0) 有没有跨过点名时刻 -------------------------------------------
-        # 用「当天秒数」而不是运行时长：设备重启不会把点名时刻整体推后，
-        # 家属也永远能预期「早上九点它会问一句」。
-        if now_tod is not None:
-            if self.tod_prev is not None:
-                for hh in cfg.checkin_times:
-                    if _crossed(self.tod_prev, float(now_tod), float(hh) * 3600.0):
-                        self.checkin_due = True
-            self.tod_prev = float(now_tod)
-
-        # 1.5) resolved 冷却到期必须回到 None ------------------------------
-        # 按键只证明「那一刻清醒」，不证明「之后没事」。
-        # 如果 resolved 一直挂着，那么老人拍完键、随后真的失去意识时，
-        # 触发条件里的 episode is None 永远为假，系统会永久沉默。
-        # 这是最坏的失效方式：它发生在设备刚刚被证明「工作正常」之后。
-        if self.episode == "resolved" and now >= self.suppress_until:
-            self.episode = None
-            self.ask_kind = None
 
         # 2) 门磁 --------------------------------------------------------
         if door_open:
@@ -260,11 +271,13 @@ class Guardian:
             self.last_seen = now
             self.armed = True
             self.ever_seen = True
+            did_checkin = False
             # 人刚按过键：他不但能动，而且刚刚表达过。
             # 今天这次点名就此免掉，否则就是「刚聊完天又被问您还好吗」。
             if self.checkin_due:
                 self.checkin_due = False
                 self._checkin_ok(ev)
+                did_checkin = True
             if self.episode in ("asking", "escalated"):
                 if self.ask_kind == "checkin":
                     # 家属端每天要看到的就是这一条「人按了、人没事」。
@@ -272,14 +285,16 @@ class Guardian:
                     # 注意：必须真的发出去（guardian_main 里会 push），只在计数里
                     # 加一是不够的；否则「家属当天收不到平安就知道被拔了」是句空话。
                     self._checkin_ok(ev)
+                    did_checkin = True
                 self.episode = "resolved"
                 self.ask_kind = None
                 self.suppress_until = now + cfg.after_resolve_quiet
                 self.counts_inc("ask_ok")
                 ev.append(("resolved", cfg.resolved_text))
-            elif self.mode == "HOME" and (
-                    self.episode is None or self.episode == "resolved"):
+            elif (not did_checkin and self.mode == "HOME" and
+                  (self.episode is None or self.episode == "resolved")):
                 # 已消解状态下按键，是老人主动想说话，不该被安全冷却挡住。
+                # 绿键用于主动确认时只算确认，不再额外触发对话。
                 self.counts["chat"] += 1
                 # 聊完补一段安静期，但不缩短已有的安全冷却。
                 self.suppress_until = max(self.suppress_until,
@@ -328,12 +343,12 @@ class Guardian:
         # 因为雷达一直看得见人，占比永远不达标。
         # 放在 elif 链里，是为了避免点名和静默在同一帧各问一次。
         elif self.checkin_due:
-            self.checkin_due = False
             if (self.mode == "HOME"
                     and self.armed
                     and self.episode is None
                     and now >= self.suppress_until
                     and self.occupancy(now)[0] > cfg.absent_ratio):  # 人在场才点名
+                self.checkin_due = False
                 self.episode = "asking"
                 self.ask_kind = "checkin"
                 self.asked_again = False
@@ -342,7 +357,7 @@ class Guardian:
                 self.suppress_until = now + cfg.speech_freeze
                 self.counts["checkin"] += 1
                 ev.append(("checkin", cfg.checkin_text))
-            # 人不在场就不点名：那种情况交给静默路径，别冲空房间说话。
+            # 人不在场/正忙就先保留到 checkin_grace 到期，别冲空房间说话。
 
         # 6.6) 点名升级后的锁存释放 ----------------------------------------
         # 静默事件的锁存靠「人重新出现」解锁；点名事件里人一直在场，
@@ -360,6 +375,59 @@ class Guardian:
                        % int(cfg.startup_check)))
 
         return ev
+
+    def _fault_checkin(self, now, pressed, ev):
+        """雷达 FAULT 期间的主动确认与绿键确认：不依赖雷达观测。"""
+        cfg = self.cfg
+        if (self.checkin_paused or cfg.checkin_paused) and self.checkin_due:
+            self.checkin_due = False
+
+        did_checkin = False
+        if pressed:
+            self.last_seen = now
+            if self.checkin_due:
+                self.checkin_due = False
+                self._checkin_ok(ev)
+                did_checkin = True
+            if self.episode in ("asking", "escalated") and self.ask_kind == "checkin":
+                self._checkin_ok(ev)
+                did_checkin = True
+                self.episode = "resolved"
+                self.ask_kind = None
+                self.suppress_until = now + cfg.after_resolve_quiet
+                self.counts_inc("ask_ok")
+                ev.append(("resolved", cfg.resolved_text))
+            elif self.episode is None and not did_checkin:
+                # 雷达坏时按绿键仍记为一次主动确认
+                self._checkin_ok(ev)
+
+        if (self.checkin_due and self.episode is None
+                and now >= self.suppress_until):
+            self.checkin_due = False
+            self.episode = "asking"
+            self.ask_kind = "checkin"
+            self.asked_again = False
+            self.ask_at = now
+            self.ep_start = now
+            self.suppress_until = now + cfg.speech_freeze
+            self.counts["checkin"] += 1
+            ev.append(("checkin", cfg.checkin_text))
+
+        if self.episode == "asking" and self.ask_kind == "checkin":
+            if not self.asked_again and now - self.ep_start >= cfg.second_ask_after:
+                self.asked_again = True
+                self.suppress_until = now + cfg.speech_freeze
+                self.counts["ask"] += 1
+                ev.append(("ask_again", cfg.ask_text_again))
+            elif now - self.ep_start >= cfg.answer_window:
+                self.episode = "escalated"
+                self.counts["escalate"] += 1
+                ev.append(("escalate", cfg.checkin_push_text))
+
+        if (self.episode == "escalated" and self.ask_kind == "checkin"
+                and now - self.ep_start >= cfg.escalate_hold):
+            self.episode = None
+            self.ask_kind = None
 
     # ------------------------------------------------------------------
     def _checkin_ok(self, ev):

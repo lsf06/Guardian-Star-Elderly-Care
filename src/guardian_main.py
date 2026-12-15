@@ -19,6 +19,7 @@ from guardian import Config, Guardian      # noqa: E402
 from event_manager import EventManager     # noqa: E402
 from notifier import EventNotifier, NotificationWorker  # noqa: E402
 from sos_service import SosService         # noqa: E402
+from health import HeartbeatClient         # noqa: E402
 import voice                               # noqa: E402
 
 # 陪聊必须是旁路。它一旦阻塞主循环，雷达就不再被读取、状态机就不再推进，
@@ -70,8 +71,24 @@ def main():
     ap.add_argument("--door-open-level", type=int, default=1, choices=[0, 1],
                     help="开门时 DO 的电平。用 test_door.py 实测后再设，不要凭猜")
     ap.add_argument("--silence", type=float, default=90.0)
+    ap.add_argument("--answer-window", type=float, default=30.0,
+                    help="问候/主动确认后等多久算无应答（秒）")
+    ap.add_argument("--second-ask", type=float, default=15.0,
+                    help="第一句后多久补问一句（秒），必须小于 answer-window")
     ap.add_argument("--checkin-times", default="9:00,20:00",
                     help="主动确认计划（按家庭可配置，逗号分隔 24 小时制；9:00,20:00 仅默认）")
+    ap.add_argument("--checkin-grace", type=float, default=1800.0,
+                    help="到点后若正忙/离家/故障，最多保留多久仍补问（秒）")
+    ap.add_argument("--pause-checkin", action="store_true",
+                    help="暂停定时主动确认（不中断已在进行的一次）")
+    ap.add_argument("--heartbeat-interval", type=float, default=15.0,
+                    help="设备心跳间隔（秒）")
+    ap.add_argument("--heartbeat-url", default="",
+                    help="远程家属端地址（如 http://192.168.1.10:8080）；留空则写本地共享事件库")
+    ap.add_argument("--heartbeat-token", default="",
+                    help="HTTP 心跳令牌（默认读取 GUARDIAN_FAMILY_TOKEN）")
+    ap.add_argument("--install-check", action="store_true",
+                    help="启动前跑安装自检（ready/degraded/not_ready），not_ready 时退出")
     ap.add_argument("--device-name", default="客厅设备")
     ap.add_argument("--events-db", default=None,
                     help="统一事件库路径（默认 data/guardian_events.db 或 GUARDIAN_EVENTS_DB）")
@@ -86,6 +103,20 @@ def main():
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
     args = ap.parse_args()
 
+    if args.install_check:
+        try:
+            from install_check import run_checks
+            res = run_checks()
+            print("[INSTALL_CHECK] 状态=%s" % res["state"])
+            for c in res["checks"]:
+                if c["level"] != "PASS":
+                    print("  %s %s -> %s" % (c["level"], c["name"], c.get("detail", "")))
+            if res["state"] == "not_ready":
+                print("[INSTALL_CHECK] 必需项缺失，停止启动。")
+                return 1
+        except Exception as e:  # noqa: BLE001
+            print("[INSTALL_CHECK] 自检执行失败：%s（继续启动）" % e)
+
     # 第17周迁移：启动时显示"上次成功送达时间 / 待发送条数"（补上说明书 5.9 的缺口）
     try:
         from delivery import status_text
@@ -93,12 +124,19 @@ def main():
     except Exception as e:                                   # noqa: BLE001
         print("[DELIVERY] 状态读取失败：%s" % e)
 
-    cfg = Config(silence=args.silence, checkin_times=args.checkin_times)
+    cfg = Config(silence=args.silence, checkin_times=args.checkin_times,
+                 answer_window=args.answer_window,
+                 second_ask_after=args.second_ask,
+                 checkin_grace=args.checkin_grace,
+                 checkin_paused=args.pause_checkin)
     g = Guardian(cfg, t0=time.time())
     dec = Decoder()
     last_state = 0
 
     em = EventManager(args.events_db)
+    boot = em.record_boot(time.time(), device_id=args.device_name)
+    print("[BOOT] 设备启动第 %d 次（%s），已写入重启记录" % (
+        boot["boot_count"], boot["boot_at"]))
     worker = NotificationWorker(EventNotifier(em))
 
     ser_ref = {"ser": None}
@@ -160,151 +198,179 @@ def main():
     print("启动。silence=%.0fs，主动确认计划 %s，门磁 Pin%d，按键 Pin%d，事件库 %s" % (
         cfg.silence, ["%g" % h for h in cfg.checkin_times],
         args.pin_door, args.pin_button, em.db_path))
-    try:
-        while True:
-            now = time.time()
-            frames = []
-            ser = ser_ref.get("ser")
-            if ser is None:
-                if now - last_serial_try >= 5.0:
-                    last_serial_try = now
-                    new_ser = open_serial(args.port, args.baud, quiet=True)
-                    if new_ser is not None:
-                        ser_ref["ser"] = new_ser
-                        ser = new_ser
-                        dec = Decoder()
-                        last_state = 0
-                        print("[SERIAL] 雷达串口已重新连接")
-                    elif now - serial_warned_at >= 60.0:
-                        serial_warned_at = now
-                        print("[SERIAL] 雷达串口仍不可用（红键 SOS 不受影响）")
-            if ser is not None:
-                try:
-                    with ser_lock:
-                        chunk = ser.read(256)
-                    frames = dec.feed(chunk) if chunk else []
-                except Exception as e:  # noqa: BLE001
-                    print("[SERIAL] 读取异常：%s，5 秒后重连" % e)
-                    try:
-                        ser.close()
-                    except Exception:
-                        pass
-                    ser_ref["ser"] = None
+
+    hb = HeartbeatClient(
+        manager=(None if args.heartbeat_url else em),
+        device_id=args.device_name,
+        interval=args.heartbeat_interval,
+        url=(args.heartbeat_url or None),
+        token=(args.heartbeat_token or os.environ.get("GUARDIAN_FAMILY_TOKEN", "")),
+        boot_count=boot["boot_count"], boot_at=boot["boot_ts"])
+    hb.beat_once(radar_ok=(ser_ref.get("ser") is not None), note="startup")
+    hb.start(radar_ok_provider=lambda: (
+        ser_ref.get("ser") is not None and g.mode != "FAULT",
+        "mode=%s" % g.mode))
+
+    def tick():
+        nonlocal dec, last_state, last_sweep, last_retry
+        nonlocal last_serial_try, serial_warned_at
+        now = time.time()
+        frames = []
+        ser = ser_ref.get("ser")
+        if ser is None:
+            if now - last_serial_try >= 5.0:
+                last_serial_try = now
+                new_ser = open_serial(args.port, args.baud, quiet=True)
+                if new_ser is not None:
+                    ser_ref["ser"] = new_ser
+                    ser = new_ser
                     dec = Decoder()
                     last_state = 0
-                    frames = []
-
-            door_open = False
-            if door is not None:
+                    print("[SERIAL] 雷达串口已重新连接")
+                elif now - serial_warned_at >= 60.0:
+                    serial_warned_at = now
+                    print("[SERIAL] 雷达串口仍不可用（红键 SOS 不受影响）")
+        if ser is not None:
+            try:
+                with ser_lock:
+                    chunk = ser.read(256)
+                frames = dec.feed(chunk) if chunk else []
+            except Exception as e:  # noqa: BLE001
+                print("[SERIAL] 读取异常：%s，5 秒后重连" % e)
                 try:
-                    level = 1 if door.is_active else 0
-                    door_open = (level == args.door_open_level)
-                except Exception as e:  # noqa: BLE001
-                    print("[GPIO] 门磁读取异常：%s" % e)
+                    ser.close()
+                except Exception:
+                    pass
+                ser_ref["ser"] = None
+                dec = Decoder()
+                last_state = 0
+                frames = []
 
-            for f in frames:
-                last_state = f["state"]
+        door_open = False
+        if door is not None:
+            try:
+                level = 1 if door.is_active else 0
+                door_open = (level == args.door_open_level)
+            except Exception as e:  # noqa: BLE001
+                print("[GPIO] 门磁读取异常：%s" % e)
 
-            hit = pressed["flag"]
-            pressed["flag"] = False
+        for f in frames:
+            last_state = f["state"]
 
-            lt = time.localtime(now)
-            now_tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
-            events = g.update(now, seen=(last_state != 0), door_open=door_open,
-                              pressed=hit, frame_ok=bool(frames), now_tod=now_tod)
+        hit = pressed["flag"]
+        pressed["flag"] = False
 
-            # 红键 SOS 已由 sos-worker 独立线程处理（见 SosService），不在这里等待/创建
-            for kind, text in events:
-                if kind == "ask":
-                    _announce(g, ser_ref.get("ser"), cfg.ask_text, "ask",
-                              ser_lock=ser_lock)
-                elif kind == "checkin":
-                    # 主动确认：到点请老人按绿键回应；绿键只证明按得动、听到了。
-                    _announce(g, ser_ref.get("ser"), cfg.checkin_text, "checkin",
-                              ser_lock=ser_lock)
-                elif kind == "ask_again":
-                    _announce(g, ser_ref.get("ser"), cfg.ask_text_again, "ask_again",
-                              ser_lock=ser_lock)
-                elif kind == "resolved":
-                    _announce(g, ser_ref.get("ser"), cfg.resolved_text, "resolved",
-                              ser_lock=ser_lock)
-                elif kind == "escalate":
-                    etype = ("checkin_missed" if g.ask_kind == "checkin"
-                             else "radar_anomaly")
-                    detail = ("约定时间未完成主动确认" if etype == "checkin_missed"
-                              else "雷达较长时间未观测到人且门未开（异常迹象）")
-                    ev = em.create_event(etype, detail=detail,
-                                         device_id=args.device_name, ts=now)
-                    print("[EVENT] %s -> %s" % (etype, ev["event_id"]))
-                    worker.submit_event(ev["event_id"])
-                elif kind == "checkin_ok":
-                    # 诚实话术：只记录「今日已完成主动确认」，不叫「今日平安」。
-                    em.mark_checkin_ok(now)
-                    worker.submit_text(text)
-                elif kind == "fault":
-                    ev = em.create_event("device_fault", detail=text,
-                                         device_id=args.device_name, ts=now)
-                    print("[EVENT] device_fault -> %s" % ev["event_id"])
-                    worker.submit_event(ev["event_id"])
-                    _announce(g, ser_ref.get("ser"),
-                              "我这边的雷达好像没连上，请看一下线。", "fault",
-                              interrupt=True, ser_lock=ser_lock)
-                elif kind == "recovered":
-                    closed = em.resolve_device_fault(now, args.device_name)
-                    if closed:
-                        print("[EVENT] 设备恢复，自动关闭故障事件 %s" % closed)
-                elif kind == "startup":
-                    print("[提示] " + text)
-                elif kind == "away":
-                    print("[状态] " + text)
-                elif kind == "chat":
-                    spawn_chat(args)
+        lt = time.localtime(now)
+        now_tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
+        events = g.update(now, seen=(last_state != 0), door_open=door_open,
+                          pressed=hit, frame_ok=bool(frames), now_tod=now_tod)
+
+        # 红键 SOS 已由 sos-worker 独立线程处理（见 SosService），不在这里等待/创建
+        for kind, text in events:
+            if kind == "ask":
+                _announce(g, ser_ref.get("ser"), cfg.ask_text, "ask",
+                          ser_lock=ser_lock)
+            elif kind == "checkin":
+                # 主动确认：到点请老人按绿键回应；绿键只证明按得动、听到了。
+                _announce(g, ser_ref.get("ser"), cfg.checkin_text, "checkin",
+                          ser_lock=ser_lock)
+            elif kind == "ask_again":
+                _announce(g, ser_ref.get("ser"), cfg.ask_text_again, "ask_again",
+                          ser_lock=ser_lock)
+            elif kind == "resolved":
+                _announce(g, ser_ref.get("ser"), cfg.resolved_text, "resolved",
+                          ser_lock=ser_lock)
+            elif kind == "escalate":
+                etype = ("checkin_missed" if g.ask_kind == "checkin"
+                         else "radar_anomaly")
+                if etype == "checkin_missed":
+                    streak = em.record_checkin_missed(now)
+                    detail = "约定时间未完成主动确认（连续第 %d 次未响应）" % streak
                 else:
-                    print("[%s] %s" % (kind, text))
+                    detail = "雷达较长时间未观测到人且门未开（异常迹象）"
+                ev = em.create_event(etype, detail=detail,
+                                     device_id=args.device_name, ts=now)
+                print("[EVENT] %s -> %s" % (etype, ev["event_id"]))
+                worker.submit_event(ev["event_id"])
+            elif kind == "checkin_ok":
+                # 诚实话术：只记录「今日已完成主动确认」，不叫「今日平安」。
+                em.mark_checkin_ok(now)
+                worker.submit_text(text)
+            elif kind == "fault":
+                ev = em.create_event("device_fault", detail=text,
+                                     device_id=args.device_name, ts=now)
+                print("[EVENT] device_fault -> %s" % ev["event_id"])
+                worker.submit_event(ev["event_id"])
+                _announce(g, ser_ref.get("ser"),
+                          "我这边的雷达好像没连上，请看一下线。", "fault",
+                          interrupt=True, ser_lock=ser_lock)
+            elif kind == "recovered":
+                closed = em.resolve_device_fault(now, args.device_name)
+                if closed:
+                    print("[EVENT] 设备恢复，自动关闭故障事件 %s" % closed)
+            elif kind == "startup":
+                print("[提示] " + text)
+            elif kind == "away":
+                print("[状态] " + text)
+            elif kind == "chat":
+                spawn_chat(args)
+            else:
+                print("[%s] %s" % (kind, text))
 
-            # 通知结果回传：SOS 发送失败必须明确播报「未成功发送」，不能假装已通知家人
-            for r in worker.drain_results():
-                if r["ok"]:
-                    continue
-                if (r["event_type"] == "sos" and not r["to_backup"]
-                        and r["event_id"] not in offline_announced):
-                    offline_announced.add(r["event_id"])
-                    print("[EVENT] SOS 通知未成功发送（事件 %s）：%s"
-                          % (r["event_id"], r["error"]))
-                    _announce(g, ser_ref.get("ser"),
-                              "已收到求助，但当前通知未成功发送。"
-                              "我会继续尝试联系家人，请保持冷静。",
-                              "sos_offline", interrupt=True, ser_lock=ser_lock)
+        # 通知结果回传：SOS 发送失败必须明确播报「未成功发送」，不能假装已通知家人
+        for r in worker.drain_results():
+            if r["ok"]:
+                continue
+            if (r["event_type"] == "sos" and not r["to_backup"]
+                    and r["event_id"] not in offline_announced):
+                offline_announced.add(r["event_id"])
+                print("[EVENT] SOS 通知未成功发送（事件 %s）：%s"
+                      % (r["event_id"], r["error"]))
+                _announce(g, ser_ref.get("ser"),
+                          "已收到求助，但当前通知未成功发送。"
+                          "我会继续尝试联系家人，请保持冷静。",
+                          "sos_offline", interrupt=True, ser_lock=ser_lock)
+            else:
+                print("[EVENT] 通知未成功发送（事件 %s）：%s"
+                      % (r["event_id"], r["error"]))
+
+        # 主/备联系人超时升级：无人认领保持待处理，绝不自动关闭
+        if now - last_sweep >= 5.0:
+            last_sweep = now
+            for action, eid in em.sweep_escalation(
+                    now, primary_timeout=args.primary_timeout,
+                    backup_timeout=args.backup_timeout):
+                if action == "notify_backup":
+                    print("[EVENT] 事件 %s 主联系人超时未认领 -> 通知备用联系人" % eid)
+                    worker.submit_event(eid, to_backup=True)
                 else:
-                    print("[EVENT] 通知未成功发送（事件 %s）：%s"
-                          % (r["event_id"], r["error"]))
+                    print("[EVENT] 事件 %s 仍无人认领（保持待处理，不自动关闭）" % eid)
 
-            # 主/备联系人超时升级：无人认领保持待处理，绝不自动关闭
-            if now - last_sweep >= 5.0:
-                last_sweep = now
-                for action, eid in em.sweep_escalation(
-                        now, primary_timeout=args.primary_timeout,
-                        backup_timeout=args.backup_timeout):
-                    if action == "notify_backup":
-                        print("[EVENT] 事件 %s 主联系人超时未认领 -> 通知备用联系人" % eid)
-                        worker.submit_event(eid, to_backup=True)
-                    else:
-                        print("[EVENT] 事件 %s 仍无人认领（保持待处理，不自动关闭）" % eid)
+        # 通知失败/待发：按指数退避重试，断网恢复后补发
+        if now - last_retry >= args.notify_retry:
+            last_retry = now
+            for ev in em.pending_notifications():
+                delay = retry_delay(ev["notify_attempts"], args.notify_retry)
+                if now - ev["updated_ts"] >= delay:
+                    worker.submit_event(
+                        ev["event_id"],
+                        to_backup=(ev["escalated_to"] == "backup"))
 
-            # 通知失败/待发：按指数退避重试，断网恢复后补发
-            if now - last_retry >= args.notify_retry:
-                last_retry = now
-                for ev in em.pending_notifications():
-                    delay = retry_delay(ev["notify_attempts"], args.notify_retry)
-                    if now - ev["updated_ts"] >= delay:
-                        worker.submit_event(
-                            ev["event_id"],
-                            to_backup=(ev["escalated_to"] == "backup"))
-
+    try:
+        while True:
+            try:
+                tick()
+            except KeyboardInterrupt:
+                raise
+            except Exception as e:  # noqa: BLE001
+                # 主循环单次异常不退出：红键 SOS 由独立线程负责，主动确认靠下一轮继续。
+                print("[LOOP] 主循环异常：%s（继续运行）" % e)
+                time.sleep(0.5)
             time.sleep(0.02)
     except KeyboardInterrupt:
         print("\n退出。统计：%r" % (g.counts,))
     finally:
+        hb.stop()
         sos_service.close()
         worker.close(timeout=5.0)
         s = ser_ref.get("ser")
@@ -497,4 +563,4 @@ def _sherpa_transcribe(wav):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

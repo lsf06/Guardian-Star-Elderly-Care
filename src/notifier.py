@@ -54,7 +54,8 @@ class EventNotifier:
             err = ""
         except Exception as e:  # noqa: BLE001
             ok, err = False, str(e)
-        self.manager.mark_notify_result(event_id, ok, error=err, ts=ts)
+        self.manager.mark_notify_result(event_id, ok, error=err, ts=ts,
+                                        to_backup=to_backup)
         return ok, err
 
     def send_text(self, text):

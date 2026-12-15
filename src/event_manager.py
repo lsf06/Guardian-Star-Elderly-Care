@@ -15,7 +15,8 @@ import time
 import uuid
 from datetime import datetime
 
-DEFAULT_DB = os.path.join("data", "guardian_events.db")
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_DB = os.path.join(_ROOT, "data", "guardian_events.db")
 
 EVENT_TYPES = ("sos", "checkin_missed", "radar_anomaly", "device_fault")
 EVENT_STATUSES = ("open", "pending_ack", "acknowledged", "in_progress", "closed")
@@ -33,6 +34,7 @@ STATUS_TEXTS = {
     "checkin_pending": "今日尚未完成主动确认",
     "event_open": "存在待家属核实事件",
     "device_fault": "设备当前故障，无法提供有效观测",
+    "device_offline": "设备心跳超时：设备可能断电或断网，无法提供有效观测",
     "notify_failed": "通知发送失败，等待重试",
 }
 
@@ -44,7 +46,7 @@ def _iso(ts=None):
 
 def _new_id(ts):
     return "EV-%s-%s" % (datetime.fromtimestamp(ts).strftime("%Y%m%d-%H%M%S"),
-                         uuid.uuid4().hex[:4].upper())
+                         uuid.uuid4().hex[:6].upper())
 
 
 class EventManager:
@@ -57,6 +59,7 @@ class EventManager:
     def _conn(self):
         c = sqlite3.connect(self.db_path, timeout=5)
         c.row_factory = sqlite3.Row
+        c.execute("PRAGMA busy_timeout=5000")
         return c
 
     def _init_db(self):
@@ -85,17 +88,66 @@ class EventManager:
                    escalated_at TEXT NOT NULL DEFAULT '',
                    escalated_ts REAL NOT NULL DEFAULT 0,
                    unclaimed INTEGER NOT NULL DEFAULT 0,
-                   updated_ts REAL NOT NULL DEFAULT 0
+                   updated_ts REAL NOT NULL DEFAULT 0,
+                   notified_at TEXT NOT NULL DEFAULT '',
+                   notified_ts REAL NOT NULL DEFAULT 0,
+                   contacted_at TEXT NOT NULL DEFAULT '',
+                   contacted_ts REAL NOT NULL DEFAULT 0,
+                   enroute_at TEXT NOT NULL DEFAULT '',
+                   enroute_ts REAL NOT NULL DEFAULT 0,
+                   unclaimed_at TEXT NOT NULL DEFAULT '',
+                   unclaimed_ts REAL NOT NULL DEFAULT 0,
+                   closed_by TEXT NOT NULL DEFAULT ''
                )"""
         )
+        self._ensure_columns(c, "events", {
+            "notified_at": "TEXT NOT NULL DEFAULT ''",
+            "notified_ts": "REAL NOT NULL DEFAULT 0",
+            "contacted_at": "TEXT NOT NULL DEFAULT ''",
+            "contacted_ts": "REAL NOT NULL DEFAULT 0",
+            "enroute_at": "TEXT NOT NULL DEFAULT ''",
+            "enroute_ts": "REAL NOT NULL DEFAULT 0",
+            "unclaimed_at": "TEXT NOT NULL DEFAULT ''",
+            "unclaimed_ts": "REAL NOT NULL DEFAULT 0",
+            "closed_by": "TEXT NOT NULL DEFAULT ''",
+        })
         c.execute(
             """CREATE TABLE IF NOT EXISTS device_state (
                    key TEXT PRIMARY KEY,
                    value TEXT NOT NULL
                )"""
         )
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS notify_log (
+                   attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   event_id TEXT NOT NULL,
+                   to_backup INTEGER NOT NULL DEFAULT 0,
+                   ts REAL NOT NULL,
+                   ok INTEGER NOT NULL DEFAULT 0,
+                   error TEXT NOT NULL DEFAULT ''
+               )"""
+        )
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS device_health (
+                   device_id TEXT PRIMARY KEY,
+                   last_seen_ts REAL NOT NULL DEFAULT 0,
+                   last_seen_at TEXT NOT NULL DEFAULT '',
+                   boot_at REAL NOT NULL DEFAULT 0,
+                   boot_count INTEGER NOT NULL DEFAULT 0,
+                   radar_ok INTEGER NOT NULL DEFAULT 1,
+                   note TEXT NOT NULL DEFAULT '',
+                   updated_ts REAL NOT NULL DEFAULT 0
+               )"""
+        )
         c.commit()
         c.close()
+
+    @staticmethod
+    def _ensure_columns(c, table, columns):
+        have = {r["name"] for r in c.execute("PRAGMA table_info(%s)" % table).fetchall()}
+        for name, decl in columns.items():
+            if name not in have:
+                c.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, name, decl))
 
     # ---- 基础 ----
     def _get(self, c, event_id):
@@ -134,22 +186,27 @@ class EventManager:
         if event_type not in EVENT_TYPES:
             raise ValueError("未知事件类型：%s" % event_type)
         now = float(ts if ts is not None else time.time())
-        event_id = _new_id(now)
         c = self._conn()
         try:
-            c.execute(
-                "INSERT INTO events(event_id, event_type, created_at, created_ts, device_id, "
-                "event_status, notification_status, detail, updated_ts) "
-                "VALUES(?,?,?,?,?,'open','pending',?,?)",
-                (event_id, event_type, _iso(now), now, device_id, detail, now),
-            )
-            c.commit()
-            return self._get(c, event_id)
+            for _ in range(5):
+                event_id = _new_id(now)
+                try:
+                    c.execute(
+                        "INSERT INTO events(event_id, event_type, created_at, created_ts, device_id, "
+                        "event_status, notification_status, detail, updated_ts) "
+                        "VALUES(?,?,?,?,?,'open','pending',?,?)",
+                        (event_id, event_type, _iso(now), now, device_id, detail, now),
+                    )
+                    c.commit()
+                    return self._get(c, event_id)
+                except sqlite3.IntegrityError:
+                    continue
+            raise RuntimeError("无法生成唯一 event_id")
         finally:
             c.close()
 
     # ---- 通知状态 ----
-    def mark_notify_result(self, event_id, ok, error="", ts=None):
+    def mark_notify_result(self, event_id, ok, error="", ts=None, to_backup=False):
         """记录一次实际发送结果。ok=True 只表示推送平台已受理，不等于家属确认。"""
         now = float(ts if ts is not None else time.time())
         c = self._conn()
@@ -163,13 +220,48 @@ class EventManager:
             new_status = ev["event_status"]
             if ok and new_status == "open":
                 new_status = "pending_ack"
+            notified_ts = ev["notified_ts"]
+            notified_at = ev["notified_at"]
+            if ok and not notified_ts:
+                notified_ts = now
+                notified_at = _iso(now)
             c.execute(
                 "UPDATE events SET notification_status=?, notify_attempts=notify_attempts+1, "
-                "last_error=?, event_status=?, updated_ts=? WHERE event_id=?",
-                (status, "" if ok else str(error)[:300], new_status, now, event_id),
+                "last_error=?, event_status=?, updated_ts=?, notified_ts=?, notified_at=? "
+                "WHERE event_id=?",
+                (status, "" if ok else str(error)[:300], new_status, now,
+                 notified_ts, notified_at, event_id),
+            )
+            c.execute(
+                "INSERT INTO notify_log(event_id, to_backup, ts, ok, error) "
+                "VALUES(?,?,?,?,?)",
+                (event_id, 1 if to_backup else 0,
+                 now, 1 if ok else 0, "" if ok else str(error)[:300]),
             )
             c.commit()
             return self._get(c, event_id)
+        finally:
+            c.close()
+
+    def notify_log(self, event_id=None, limit=100):
+        if event_id:
+            return self._rows(
+                "SELECT * FROM notify_log WHERE event_id=? ORDER BY attempt_id",
+                (event_id,))
+        return self._rows(
+            "SELECT * FROM notify_log ORDER BY attempt_id DESC LIMIT ?", (limit,))
+
+    def log_notify_attempt(self, event_id, ok, error="", to_backup=False, ts=None):
+        now = float(ts if ts is not None else time.time())
+        c = self._conn()
+        try:
+            c.execute(
+                "INSERT INTO notify_log(event_id, to_backup, ts, ok, error) "
+                "VALUES(?,?,?,?,?)",
+                (event_id, 1 if to_backup else 0, now, 1 if ok else 0,
+                 "" if ok else str(error)[:300]),
+            )
+            c.commit()
         finally:
             c.close()
 
@@ -209,7 +301,7 @@ class EventManager:
         finally:
             c.close()
 
-    def _set_action(self, event_id, action_taken, ts=None):
+    def _set_action(self, event_id, action_taken, ts=None, stamp_field=None):
         now = float(ts if ts is not None else time.time())
         c = self._conn()
         try:
@@ -220,23 +312,31 @@ class EventManager:
                 raise ValueError("事件已关闭")
             if not ev["acknowledged_by"]:
                 raise ValueError("请先确认收到通知（我已收到通知）")
-            c.execute(
-                "UPDATE events SET event_status='in_progress', action_taken=?, updated_ts=? "
-                "WHERE event_id=?",
-                (action_taken, now, event_id),
-            )
+            if stamp_field:
+                c.execute(
+                    "UPDATE events SET event_status='in_progress', action_taken=?, "
+                    "%s_at=?, %s_ts=?, updated_ts=? WHERE event_id=?" % (stamp_field, stamp_field),
+                    (action_taken, _iso(now), now, now, event_id),
+                )
+            else:
+                c.execute(
+                    "UPDATE events SET event_status='in_progress', action_taken=?, updated_ts=? "
+                    "WHERE event_id=?",
+                    (action_taken, now, event_id),
+                )
             c.commit()
             return self._get(c, event_id)
         finally:
             c.close()
 
     def start_contact(self, event_id, ts=None):
-        return self._set_action(event_id, "联系老人", ts=ts)
+        return self._set_action(event_id, "联系老人", ts=ts, stamp_field="contacted")
 
     def start_enroute(self, event_id, ts=None):
-        return self._set_action(event_id, "前往/已联系其他帮助人员", ts=ts)
+        return self._set_action(event_id, "前往/已联系其他帮助人员", ts=ts,
+                                stamp_field="enroute")
 
-    def close_event(self, event_id, action_taken, note="", ts=None):
+    def close_event(self, event_id, action_taken, note="", ts=None, closed_by=""):
         """关闭事件。必须已确认收到，且有非空 action_taken（人工处理动作）。"""
         action_taken = (action_taken or "").strip()
         if not action_taken:
@@ -253,8 +353,9 @@ class EventManager:
                 raise ValueError("仅确认收到不能关闭事件，请先记录处理动作")
             c.execute(
                 "UPDATE events SET event_status='closed', action_taken=?, action_note=?, "
-                "closed_at=?, closed_ts=?, updated_ts=? WHERE event_id=?",
-                (action_taken, (note or "").strip(), _iso(now), now, now, event_id),
+                "closed_at=?, closed_ts=?, closed_by=?, updated_ts=? WHERE event_id=?",
+                (action_taken, (note or "").strip(), _iso(now), now,
+                 (closed_by or "").strip(), now, event_id),
             )
             c.commit()
             return self._get(c, event_id)
@@ -271,7 +372,7 @@ class EventManager:
                 return ev
             c.execute(
                 "UPDATE events SET event_status='closed', action_taken=?, action_note=?, "
-                "closed_at=?, closed_ts=?, updated_ts=? WHERE event_id=?",
+                "closed_at=?, closed_ts=?, closed_by='system', updated_ts=? WHERE event_id=?",
                 (action_taken, "设备自动恢复", _iso(now), now, now, event_id),
             )
             c.commit()
@@ -301,7 +402,8 @@ class EventManager:
             if ev["notification_status"] != "sent":
                 continue  # 通知都没发出，升级给谁也收不到
             if not ev["escalated_to"]:
-                if now - ev["created_ts"] >= primary_timeout:
+                base_ts = ev["notified_ts"] or ev["created_ts"]
+                if now - base_ts >= primary_timeout:
                     c = self._conn()
                     try:
                         c.execute(
@@ -317,8 +419,9 @@ class EventManager:
                 c = self._conn()
                 try:
                     c.execute(
-                        "UPDATE events SET unclaimed=1, updated_ts=? WHERE event_id=?",
-                        (now, ev["event_id"]),
+                        "UPDATE events SET unclaimed=1, unclaimed_at=?, unclaimed_ts=?, "
+                        "updated_ts=? WHERE event_id=?",
+                        (_iso(now), now, now, ev["event_id"]),
                     )
                     c.commit()
                 finally:
@@ -357,8 +460,133 @@ class EventManager:
         date = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
         self.set_state("last_checkin_ok_date", date)
         self.set_state("last_checkin_ok_at", _iso(now))
+        self.set_state("checkin_missed_streak", "0")
 
-    def status_summary(self, now=None):
+    def record_checkin_missed(self, ts=None):
+        """记录一次未完成主动确认，返回连续未响应次数。"""
+        now = float(ts if ts is not None else time.time())
+        date = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
+        try:
+            streak = int(self.get_state("checkin_missed_streak", "0") or "0")
+        except ValueError:
+            streak = 0
+        streak += 1
+        self.set_state("checkin_missed_streak", str(streak))
+        self.set_state("last_checkin_missed_date", date)
+        self.set_state("last_checkin_missed_at", _iso(now))
+        return streak
+
+    def checkin_summary(self, now=None):
+        now = float(now if now is not None else time.time())
+        try:
+            streak = int(self.get_state("checkin_missed_streak", "0") or "0")
+        except ValueError:
+            streak = 0
+        return {
+            "today_done": self.today_checkin_done(now),
+            "last_ok_date": self.get_state("last_checkin_ok_date", ""),
+            "last_ok_at": self.get_state("last_checkin_ok_at", ""),
+            "last_missed_date": self.get_state("last_checkin_missed_date", ""),
+            "last_missed_at": self.get_state("last_checkin_missed_at", ""),
+            "missed_streak": streak,
+        }
+
+    # ---- 设备健康 / 启动记录 ----
+    def record_boot(self, ts=None, device_id=None):
+        now = float(ts if ts is not None else time.time())
+        try:
+            count = int(self.get_state("boot_count", "0") or "0")
+        except ValueError:
+            count = 0
+        count += 1
+        self.set_state("boot_count", str(count))
+        self.set_state("last_boot_ts", str(now))
+        self.set_state("last_boot_at", _iso(now))
+        if device_id:
+            self.record_heartbeat(device_id, ts=now, boot_at=now, boot_count=count)
+        return {"boot_count": count, "boot_at": _iso(now), "boot_ts": now}
+
+    def record_heartbeat(self, device_id="客厅设备", ts=None, radar_ok=True,
+                         note="", boot_at=None, boot_count=None):
+        now = float(ts if ts is not None else time.time())
+        c = self._conn()
+        try:
+            row = c.execute("SELECT * FROM device_health WHERE device_id=?",
+                            (device_id,)).fetchone()
+            if row is None:
+                c.execute(
+                    "INSERT INTO device_health(device_id, last_seen_ts, last_seen_at, "
+                    "boot_at, boot_count, radar_ok, note, updated_ts) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (device_id, now, _iso(now), float(boot_at or 0),
+                     int(boot_count or 0), 1 if radar_ok else 0,
+                     str(note)[:200], now),
+                )
+            else:
+                c.execute(
+                    "UPDATE device_health SET last_seen_ts=?, last_seen_at=?, radar_ok=?, "
+                    "note=?, updated_ts=?, boot_at=COALESCE(?, boot_at), "
+                    "boot_count=COALESCE(?, boot_count) WHERE device_id=?",
+                    (now, _iso(now), 1 if radar_ok else 0, str(note)[:200], now,
+                     boot_at, boot_count, device_id),
+                )
+            c.commit()
+            row = c.execute("SELECT * FROM device_health WHERE device_id=?",
+                            (device_id,)).fetchone()
+            return self._health_view(dict(row), now)
+        finally:
+            c.close()
+
+    @staticmethod
+    def _health_view(d, now, timeout=90.0):
+        last = d.get("last_seen_ts") or 0
+        age = max(0.0, now - last) if last else 0.0
+        online = bool(last) and age <= timeout
+        d["age_s"] = round(age, 1)
+        d["online"] = online
+        d["status"] = "online" if online else "offline"
+        return d
+
+    def device_health(self, device_id="客厅设备", now=None, timeout=90.0):
+        now = float(now if now is not None else time.time())
+        c = self._conn()
+        try:
+            row = c.execute("SELECT * FROM device_health WHERE device_id=?",
+                            (device_id,)).fetchone()
+            return self._health_view(dict(row), now, timeout) if row else None
+        finally:
+            c.close()
+
+    def list_device_health(self, now=None, timeout=90.0):
+        now = float(now if now is not None else time.time())
+        rows = self._rows("SELECT * FROM device_health ORDER BY device_id")
+        return [self._health_view(r, now, timeout) for r in rows]
+
+    @staticmethod
+    def response_times(ev):
+        """事件各步骤耗时（秒）；缺失步骤返回 None，不估算。"""
+        def delta(a, b):
+            if not a or not b:
+                return None
+            return round(float(b) - float(a), 1)
+
+        created = ev.get("created_ts") or 0
+        notified = ev.get("notified_ts") or 0
+        ack = ev.get("acknowledged_ts") or 0
+        contacted = ev.get("contacted_ts") or 0
+        enroute = ev.get("enroute_ts") or 0
+        closed = ev.get("closed_ts") or 0
+        return {
+            "created_to_notified": delta(created, notified),
+            "notified_to_ack": delta(notified, ack),
+            "created_to_ack": delta(created, ack),
+            "ack_to_contact": delta(ack, contacted),
+            "ack_to_enroute": delta(ack, enroute),
+            "ack_to_close": delta(ack, closed),
+            "created_to_close": delta(created, closed),
+        }
+
+    def status_summary(self, now=None, device_timeout=90.0):
         """给家属端/日志用的诚实状态文案，不出现「今日平安」。"""
         now = float(now if now is not None else time.time())
         open_evs = self.open_events()
@@ -368,6 +596,9 @@ class EventManager:
             return STATUS_TEXTS["notify_failed"]
         if open_evs:
             return STATUS_TEXTS["event_open"]
+        devices = self.list_device_health(now=now, timeout=device_timeout)
+        if devices and any(not d["online"] for d in devices):
+            return STATUS_TEXTS["device_offline"]
         if self.today_checkin_done(now):
             return STATUS_TEXTS["checkin_ok"]
         return STATUS_TEXTS["checkin_pending"]
