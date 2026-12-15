@@ -11,11 +11,11 @@
 
 ## 部署步骤（真机）
 
-1. 确认仓库路径与用户名：两份 unit 里默认 `/home/pi/Guardian-Star-Elderly-Care`、`User=pi`，按实际修改。
+1. 两份 unit 已按本机用户名 `lsf`、仓库路径 `/home/lsf/Guardian-Star-Elderly-Care` 写好；换用户名或路径时同步修改 unit 里的 `User=` 与所有 `/home/lsf/...`。
 2. 把密钥与推送配置写入仓库**外**的环境文件，并收紧权限：
 
 ```bash
-cat > /home/pi/guardian.env <<'EOF'
+cat > /home/lsf/guardian.env <<'EOF'
 GUARDIAN_FAMILY_TOKEN=改成你的主联系人token
 GUARDIAN_BACKUP_TOKEN=改成备用联系人token（可留空）
 # 主联系人推送通道（按需选一组）
@@ -24,7 +24,7 @@ GUARDIAN_BACKUP_TOKEN=改成备用联系人token（可留空）
 # 备用联系人独立推送通道（可选；不配则升级通知回退主通道并在文案里标注）
 # GUARDIAN_BACKUP_WECOM_WEBHOOK=...
 EOF
-chmod 600 /home/pi/guardian.env
+chmod 600 /home/lsf/guardian.env
 ```
 
 3. 安装并启动：
