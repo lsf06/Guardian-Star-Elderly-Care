@@ -158,7 +158,7 @@ class NotificationTest(unittest.TestCase):
     def test_sos_offline_then_recover_resends(self):
         calls = []
 
-        def sender(text):
+        def sender(text, event_id=None):
             calls.append(text)
             return len(calls) >= 2       # 第一次失败（断网），第二次成功
 

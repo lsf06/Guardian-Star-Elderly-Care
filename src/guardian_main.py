@@ -18,12 +18,45 @@ from ld2410 import Decoder                 # noqa: E402
 from guardian import Config, Guardian      # noqa: E402
 from event_manager import EventManager     # noqa: E402
 from notifier import EventNotifier, NotificationWorker  # noqa: E402
+from sos_service import SosService         # noqa: E402
 import voice                               # noqa: E402
 
 # 陪聊必须是旁路。它一旦阻塞主循环，雷达就不再被读取、状态机就不再推进，
 # 而老人按下按键的那一刻，恰恰可能正是他需要被守护的时刻。
 _chat_busy = {"flag": False}
 _chat_lock = threading.Lock()
+
+
+def open_serial(port, baud, quiet=False):
+    """尝试打开雷达串口。失败返回 None，不退出进程（红键 SOS 不依赖雷达）。"""
+    try:
+        import serial
+    except ImportError:
+        if not quiet:
+            print("缺少 pyserial：pip3 install pyserial --break-system-packages")
+        return None
+    try:
+        return serial.Serial(port, baud, timeout=0.2)
+    except Exception as e:  # noqa: BLE001
+        if not quiet:
+            # 这里给出可执行的排查顺序，而不是把底层异常直接甩给用户。
+            # 真机上「打不开串口」有 90% 是下面四条之一。
+            print("打不开串口 %s（波特率 %d）：%s" % (port, baud, e))
+            print("按顺序排查：")
+            print("  1) ls -l /dev/ttyAMA0   —— 不存在说明没开串口")
+            print("     Pi 5 需在 /boot/firmware/config.txt 加 dtparam=uart0=on 后重启")
+            print("  2) 权限够不够：sudo usermod -aG dialout $USER  然后**重新登录**")
+            print("  3) 是不是被控制台占了：ls -l /dev/ttyAMA0 应显示 root dialout，")
+            print("     若显示 root tty，删掉 /boot/firmware/cmdline.txt 里的 console=serial0")
+            print("  4) 别用 /dev/serial0 —— Pi 5 上它指向 ttyAMA10（debug 排针），不是 GPIO14/15")
+            print("  [继续运行] 红键 SOS 仍可用；主循环将每 5 秒重试串口。")
+        return None
+
+
+def retry_delay(attempts, base, max_delay=300.0):
+    """通知重试退避：base, 2*base, 4*base … 封顶 max_delay。"""
+    n = max(0, int(attempts or 0) - 1)
+    return min(max(0.0, float(base)) * (2 ** n), float(max_delay))
 
 
 def main():
@@ -60,41 +93,6 @@ def main():
     except Exception as e:                                   # noqa: BLE001
         print("[DELIVERY] 状态读取失败：%s" % e)
 
-    try:
-        import serial
-    except ImportError:
-        sys.exit("缺少 pyserial：pip3 install pyserial --break-system-packages")
-    try:
-        ser = serial.Serial(args.port, args.baud, timeout=0.2)
-    except Exception as e:
-        # 这里给出可执行的排查顺序，而不是把底层异常直接甩给用户。
-        # 真机上「打不开串口」有 90% 是下面四条之一。
-        print("打不开串口 %s（波特率 %d）：%s" % (args.port, args.baud, e))
-        print("按顺序排查：")
-        print("  1) ls -l /dev/ttyAMA0   —— 不存在说明没开串口")
-        print("     Pi 5 需在 /boot/firmware/config.txt 加 dtparam=uart0=on 后重启")
-        print("  2) 权限够不够：sudo usermod -aG dialout $USER  然后**重新登录**")
-        print("  3) 是不是被控制台占了：ls -l /dev/ttyAMA0 应显示 root dialout，")
-        print("     若显示 root tty，删掉 /boot/firmware/cmdline.txt 里的 console=serial0")
-        print("  4) 别用 /dev/serial0 —— Pi 5 上它指向 ttyAMA10（debug 排针），不是 GPIO14/15")
-        sys.exit(1)
-
-    door = button = None
-    pressed = {"flag": False}
-    sos = {"flag": False}
-    if not args.no_gpio:
-        from gpiozero import Button   # Pi5 必须用 gpiozero；RPi.GPIO 在 Pi5 上会直接崩
-        door = Button(args.pin_door, pull_up=True, bounce_time=0.2)
-        button = Button(args.pin_button, pull_up=True, bounce_time=0.05)
-
-        def _on_press():
-            pressed["flag"] = True
-        button.when_pressed = _on_press
-
-        if args.pin_sos is not None:
-            sos_btn = Button(args.pin_sos, pull_up=True, bounce_time=0.05)
-            sos_btn.when_pressed = lambda: sos.__setitem__("flag", True)
-
     cfg = Config(silence=args.silence, checkin_times=args.checkin_times)
     g = Guardian(cfg, t0=time.time())
     dec = Decoder()
@@ -102,6 +100,50 @@ def main():
 
     em = EventManager(args.events_db)
     worker = NotificationWorker(EventNotifier(em))
+
+    ser_ref = {"ser": None}
+    ser_lock = threading.Lock()
+
+    def announce_sos(text, kind, interrupt=True):
+        _announce(g, ser_ref.get("ser"), text, kind,
+                  interrupt=interrupt, ser_lock=ser_lock)
+
+    # 先建立 SOS 独立线程，再初始化 GPIO 和雷达串口：
+    # 即使雷达串口打不开，红键回调也能立即入队并由独立线程落盘/通知/播报。
+    sos_service = SosService(em, worker, announce_sos,
+                             device_id=args.device_name)
+
+    door = button = sos_btn = None
+    pressed = {"flag": False}
+    if not args.no_gpio:
+        try:
+            from gpiozero import Button   # Pi5 必须用 gpiozero；RPi.GPIO 在 Pi5 上会直接崩
+        except Exception as e:  # noqa: BLE001
+            print("[提示] 没有 gpiozero（%s），红键/绿键/门磁不可用" % e)
+        else:
+            try:
+                door = Button(args.pin_door, pull_up=True, bounce_time=0.2)
+            except Exception as e:  # noqa: BLE001
+                print("[提示] 门磁初始化失败（%s），继续运行" % e)
+            try:
+                button = Button(args.pin_button, pull_up=True, bounce_time=0.05)
+                button.when_pressed = lambda: pressed.__setitem__("flag", True)
+            except Exception as e:  # noqa: BLE001
+                print("[提示] 绿键初始化失败（%s），主动确认按键不可用" % e)
+            if args.pin_sos is not None:
+                try:
+                    sos_btn = Button(args.pin_sos, pull_up=True, bounce_time=0.05)
+                    # 回调只入队立刻返回；事件落盘/通知/播报在 sos-worker 线程完成
+                    sos_btn.when_pressed = sos_service.trigger
+                except Exception as e:  # noqa: BLE001
+                    print("[提示] 红键 SOS 初始化失败（%s）" % e)
+    else:
+        print("[提示] --no-gpio：红键/绿键/门磁均未启用")
+
+    ser_ref["ser"] = open_serial(args.port, args.baud)
+    if ser_ref["ser"] is None:
+        print("[WARN] 雷达串口不可用：红键 SOS 仍可工作；主循环每 5 秒重试串口")
+
     opened = em.open_events()
     if opened:
         print("[EVENT] 恢复未关闭事件 %d 条：%s" % (
@@ -113,52 +155,79 @@ def main():
 
     offline_announced = set()
     last_sweep = last_retry = 0.0
+    last_serial_try = time.time()
+    serial_warned_at = 0.0
     print("启动。silence=%.0fs，主动确认计划 %s，门磁 Pin%d，按键 Pin%d，事件库 %s" % (
         cfg.silence, ["%g" % h for h in cfg.checkin_times],
         args.pin_door, args.pin_button, em.db_path))
     try:
         while True:
             now = time.time()
-            chunk = ser.read(256)
-            frames = dec.feed(chunk) if chunk else []
+            frames = []
+            ser = ser_ref.get("ser")
+            if ser is None:
+                if now - last_serial_try >= 5.0:
+                    last_serial_try = now
+                    new_ser = open_serial(args.port, args.baud, quiet=True)
+                    if new_ser is not None:
+                        ser_ref["ser"] = new_ser
+                        ser = new_ser
+                        dec = Decoder()
+                        last_state = 0
+                        print("[SERIAL] 雷达串口已重新连接")
+                    elif now - serial_warned_at >= 60.0:
+                        serial_warned_at = now
+                        print("[SERIAL] 雷达串口仍不可用（红键 SOS 不受影响）")
+            if ser is not None:
+                try:
+                    with ser_lock:
+                        chunk = ser.read(256)
+                    frames = dec.feed(chunk) if chunk else []
+                except Exception as e:  # noqa: BLE001
+                    print("[SERIAL] 读取异常：%s，5 秒后重连" % e)
+                    try:
+                        ser.close()
+                    except Exception:
+                        pass
+                    ser_ref["ser"] = None
+                    dec = Decoder()
+                    last_state = 0
+                    frames = []
 
             door_open = False
             if door is not None:
-                level = 1 if door.is_active else 0
-                door_open = (level == args.door_open_level)
+                try:
+                    level = 1 if door.is_active else 0
+                    door_open = (level == args.door_open_level)
+                except Exception as e:  # noqa: BLE001
+                    print("[GPIO] 门磁读取异常：%s" % e)
 
             for f in frames:
                 last_state = f["state"]
 
             hit = pressed["flag"]
             pressed["flag"] = False
-            hit_sos = sos["flag"]
-            sos["flag"] = False
 
             lt = time.localtime(now)
             now_tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
             events = g.update(now, seen=(last_state != 0), door_open=door_open,
                               pressed=hit, frame_ok=bool(frames), now_tod=now_tod)
 
-            # SOS 优先级最高：不看雷达、不看门磁、不看状态机，按下就是按下。
-            # 先落盘事件、再后台通知（不等待语音播完），最后本地播报。
-            if hit_sos:
-                sos_ev = em.create_event("sos", detail="老人按下了 SOS 红色求助键",
-                                         device_id=args.device_name, ts=now)
-                print("[SOS] 事件 %s 已创建并落盘" % sos_ev["event_id"])
-                worker.submit_event(sos_ev["event_id"])
-                _announce(g, ser, "紧急求助！请帮帮这位老人，请帮忙拨打 120 或联系家属！", "sos")
-
+            # 红键 SOS 已由 sos-worker 独立线程处理（见 SosService），不在这里等待/创建
             for kind, text in events:
                 if kind == "ask":
-                    _announce(g, ser, cfg.ask_text, "ask")
+                    _announce(g, ser_ref.get("ser"), cfg.ask_text, "ask",
+                              ser_lock=ser_lock)
                 elif kind == "checkin":
                     # 主动确认：到点请老人按绿键回应；绿键只证明按得动、听到了。
-                    _announce(g, ser, cfg.checkin_text, "checkin")
+                    _announce(g, ser_ref.get("ser"), cfg.checkin_text, "checkin",
+                              ser_lock=ser_lock)
                 elif kind == "ask_again":
-                    _announce(g, ser, cfg.ask_text_again, "ask_again")
+                    _announce(g, ser_ref.get("ser"), cfg.ask_text_again, "ask_again",
+                              ser_lock=ser_lock)
                 elif kind == "resolved":
-                    _announce(g, ser, cfg.resolved_text, "resolved")
+                    _announce(g, ser_ref.get("ser"), cfg.resolved_text, "resolved",
+                              ser_lock=ser_lock)
                 elif kind == "escalate":
                     etype = ("checkin_missed" if g.ask_kind == "checkin"
                              else "radar_anomaly")
@@ -177,7 +246,9 @@ def main():
                                          device_id=args.device_name, ts=now)
                     print("[EVENT] device_fault -> %s" % ev["event_id"])
                     worker.submit_event(ev["event_id"])
-                    _announce(g, ser, "我这边的雷达好像没连上，请看一下线。", "fault")
+                    _announce(g, ser_ref.get("ser"),
+                              "我这边的雷达好像没连上，请看一下线。", "fault",
+                              interrupt=True, ser_lock=ser_lock)
                 elif kind == "recovered":
                     closed = em.resolve_device_fault(now, args.device_name)
                     if closed:
@@ -200,8 +271,10 @@ def main():
                     offline_announced.add(r["event_id"])
                     print("[EVENT] SOS 通知未成功发送（事件 %s）：%s"
                           % (r["event_id"], r["error"]))
-                    _announce(g, ser, "已收到求助，但当前通知未成功发送。"
-                              "我会继续尝试联系家人，请保持冷静。", "sos_offline")
+                    _announce(g, ser_ref.get("ser"),
+                              "已收到求助，但当前通知未成功发送。"
+                              "我会继续尝试联系家人，请保持冷静。",
+                              "sos_offline", interrupt=True, ser_lock=ser_lock)
                 else:
                     print("[EVENT] 通知未成功发送（事件 %s）：%s"
                           % (r["event_id"], r["error"]))
@@ -218,21 +291,31 @@ def main():
                     else:
                         print("[EVENT] 事件 %s 仍无人认领（保持待处理，不自动关闭）" % eid)
 
-            # 通知失败/待发：按间隔重试，断网恢复后补发
+            # 通知失败/待发：按指数退避重试，断网恢复后补发
             if now - last_retry >= args.notify_retry:
                 last_retry = now
                 for ev in em.pending_notifications():
-                    worker.submit_event(
-                        ev["event_id"], to_backup=(ev["escalated_to"] == "backup"))
+                    delay = retry_delay(ev["notify_attempts"], args.notify_retry)
+                    if now - ev["updated_ts"] >= delay:
+                        worker.submit_event(
+                            ev["event_id"],
+                            to_backup=(ev["escalated_to"] == "backup"))
 
             time.sleep(0.02)
     except KeyboardInterrupt:
         print("\n退出。统计：%r" % (g.counts,))
     finally:
-        ser.close()
+        sos_service.close()
+        worker.close(timeout=5.0)
+        s = ser_ref.get("ser")
+        if s is not None:
+            try:
+                s.close()
+            except Exception:
+                pass
 
 
-def _announce(g, ser, text, kind):
+def _announce(g, ser, text, kind, interrupt=False, ser_lock=None):
     """播一句，并让状态机在播完后的余振期内不采信「看到人」。
 
     机制要说清楚，否则修错了也看不出来：
@@ -251,16 +334,27 @@ def _announce(g, ser, text, kind):
          播报期间主循环本来就没在跑，那段冻结毫无作用，反而让
          speech_end 提前过期。这正是 18b1637 没修干净的原因：
          用播报前的 now 加音频时长，算出的终点恰好等于播完时刻，零余量。
+
+    interrupt=True：用于 SOS / 故障等高优先级播报，可打断普通语音；
+    若本次普通播报被更高优先级打断（speak 返回 "interrupted"），
+    不再设置冻结窗直接返回。
     """
     dur = voice.phrase_seconds(kind) or g.cfg.speech_freeze
-    voice.speak(text, kind, strict=True)      # 前台阻塞，直到播完
+    mode = voice.speak(text, kind, strict=True, interrupt=interrupt)  # 前台阻塞，直到播完/被打断
+    if mode == "interrupted":
+        return
     t_done = time.time()
 
     # A) 丢掉播报期间的积压帧。不做这一步，下面的冻结基本白设。
-    try:
-        ser.reset_input_buffer()
-    except Exception:
-        pass
+    if ser is not None:
+        try:
+            if ser_lock is not None:
+                with ser_lock:
+                    ser.reset_input_buffer()
+            else:
+                ser.reset_input_buffer()
+        except Exception:
+            pass
 
     # B) 余振窗：音频长度的 25%，限制在 0.3–1.5 秒。
     #    喇叭停止后振膜还要衰减一会儿，雷达在这几十到几百毫秒里仍可能读到振动。

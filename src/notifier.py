@@ -39,13 +39,18 @@ class EventNotifier:
         self.sender = sender
 
     def send(self, event_id, to_backup=False, ts=None):
-        """发送一次并写回结果。返回 (ok, error)。"""
+        """发送一次并写回结果。返回 (ok, error)。
+
+        传给发送层的 event_id 是投递幂等键：备用通知用 `事件ID#backup`，
+        避免同一事件的主通知已送达后把备用通知误判为重复而跳过。
+        """
         ev = self.manager.get_event(event_id)
         if ev is None or ev["event_status"] == "closed":
             return False, "event not found or closed"
         text = event_message(ev, to_backup=to_backup)
+        notify_key = event_id if not to_backup else "%s#backup" % event_id
         try:
-            ok = bool(self.sender(text))
+            ok = bool(self.sender(text, event_id=notify_key))
             err = ""
         except Exception as e:  # noqa: BLE001
             ok, err = False, str(e)
@@ -68,20 +73,26 @@ class NotificationWorker:
         self.results = queue.Queue()
         self._lock = threading.Lock()
         self._inflight = set()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._closed = False
+        self._thread = threading.Thread(target=self._run, daemon=True,
+                                        name="notification-worker")
         self._thread.start()
 
     def submit_event(self, event_id, to_backup=False):
         key = (event_id, bool(to_backup))
         with self._lock:
-            if key in self._inflight:
+            if self._closed or key in self._inflight:
                 return False
             self._inflight.add(key)
         self.jobs.put(("event", event_id, bool(to_backup)))
         return True
 
     def submit_text(self, text):
+        with self._lock:
+            if self._closed:
+                return False
         self.jobs.put(("text", text, None))
+        return True
 
     def drain_results(self):
         out = []
@@ -91,17 +102,36 @@ class NotificationWorker:
             except queue.Empty:
                 return out
 
+    def close(self, timeout=5.0):
+        """停止接收新任务，按 FIFO 排空已入队任务后退出线程（尽力而为）。
+
+        进程正常退出前调用，避免 daemon 线程里排队的通知被直接丢掉。
+        单个任务超过 timeout 时线程仍为 daemon，不会无限阻塞退出。
+        """
+        with self._lock:
+            if self._closed:
+                return True
+            self._closed = True
+        self.jobs.put((None, None, None))
+        self._thread.join(timeout)
+        return not self._thread.is_alive()
+
     def _run(self):
         while True:
             kind, arg, extra = self.jobs.get()
+            if kind is None:
+                return
             if kind == "text":
-                self.notifier.send_text(arg)
+                try:
+                    self.notifier.send_text(arg)
+                except Exception:  # noqa: BLE001
+                    pass
                 continue
             event_id, to_backup = arg, extra
             try:
                 ev = self.notifier.manager.get_event(event_id)
                 if ev is not None and ev["event_status"] != "closed" and \
-                        extra is False and ev["notification_status"] in ("failed", "retrying"):
+                        to_backup is False and ev["notification_status"] in ("failed", "retrying"):
                     self.notifier.manager.mark_retrying(event_id)
                 ok, err = self.notifier.send(event_id, to_backup=to_backup)
                 self.results.put({

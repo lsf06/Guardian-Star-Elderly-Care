@@ -7,8 +7,9 @@
 
 设计口径：
   - 事件先落本地（pending），再尝试发送；发送成功才标 delivered。
-  - 同一事件多次重试不产生重复记录（按 id 更新）。
-  - 延迟 > 30s 才送达的，标 recovered（补传），否则 live。
+  - 同一事件多次重试按 event_id 复用同一条记录，不产生重复待发行，也不重复发送。
+  - 延迟 >20s 才送达的，标 recovered（补传），否则 live。
+  - 每次发送尝试单独记一行 delivery_attempts（开始/结束时间、结果、错误）。
   - 没配置推送通道时**不伪装成已发送**：不落队列，只打印。
 """
 import json
@@ -67,25 +68,103 @@ class DeliveryQueue:
                    attempts INTEGER NOT NULL DEFAULT 0,
                    last_error TEXT,
                    created_at TEXT,
-                   delivered_at TEXT
+                   delivered_at TEXT,
+                   event_id TEXT
+               )"""
+        )
+        cols = [r["name"] for r in c.execute("PRAGMA table_info(delivery_events)").fetchall()]
+        if "event_id" not in cols:
+            c.execute("ALTER TABLE delivery_events ADD COLUMN event_id TEXT")
+        c.execute(
+            "CREATE INDEX IF NOT EXISTS idx_delivery_event_id "
+            "ON delivery_events(event_id)")
+        c.execute(
+            """CREATE TABLE IF NOT EXISTS delivery_attempts (
+                   attempt_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   row_id INTEGER NOT NULL,
+                   event_id TEXT NOT NULL DEFAULT '',
+                   started_at TEXT NOT NULL,
+                   finished_at TEXT NOT NULL DEFAULT '',
+                   ok INTEGER NOT NULL DEFAULT 0,
+                   error TEXT NOT NULL DEFAULT ''
                )"""
         )
         c.commit()
         c.close()
 
     # ---- 写入 ----
-    def enqueue(self, kind, text, original_ts=None):
+    def enqueue(self, kind, text, original_ts=None, event_id=None):
         ts = int(original_ts or _now_ts())
         c = self._conn()
-        cur = c.execute(
-            "INSERT INTO delivery_events(kind, text, original_ts, status, delivery_status, created_at) "
-            "VALUES(?,?,?,'pending','live',?)",
-            (kind, text, ts, datetime.now().isoformat(timespec="seconds")),
-        )
-        ev_id = cur.lastrowid
-        c.commit()
-        c.close()
-        return ev_id
+        try:
+            if event_id:
+                row = c.execute(
+                    "SELECT id FROM delivery_events WHERE event_id=? ORDER BY id LIMIT 1",
+                    (event_id,),
+                ).fetchone()
+                if row is not None:
+                    return row["id"]
+            cur = c.execute(
+                "INSERT INTO delivery_events(kind, text, original_ts, status, "
+                "delivery_status, created_at, event_id) "
+                "VALUES(?,?,?,'pending','live',?,?)",
+                (kind, text, ts, datetime.now().isoformat(timespec="seconds"), event_id),
+            )
+            ev_id = cur.lastrowid
+            c.commit()
+            return ev_id
+        finally:
+            c.close()
+
+    def find_by_event(self, event_id):
+        if not event_id:
+            return None
+        c = self._conn()
+        try:
+            row = c.execute(
+                "SELECT * FROM delivery_events WHERE event_id=? ORDER BY id DESC LIMIT 1",
+                (event_id,),
+            ).fetchone()
+            return dict(row) if row else None
+        finally:
+            c.close()
+
+    def begin_attempt(self, row_id, event_id=""):
+        c = self._conn()
+        try:
+            cur = c.execute(
+                "INSERT INTO delivery_attempts(row_id, event_id, started_at) VALUES(?,?,?)",
+                (row_id, event_id or "", datetime.now().isoformat(timespec="seconds")),
+            )
+            attempt_id = cur.lastrowid
+            c.commit()
+            return attempt_id
+        finally:
+            c.close()
+
+    def finish_attempt(self, attempt_id, ok, error=""):
+        c = self._conn()
+        try:
+            c.execute(
+                "UPDATE delivery_attempts SET finished_at=?, ok=?, error=? "
+                "WHERE attempt_id=?",
+                (datetime.now().isoformat(timespec="seconds"), 1 if ok else 0,
+                 str(error)[:500], attempt_id),
+            )
+            c.commit()
+        finally:
+            c.close()
+
+    def attempts_for_event(self, event_id):
+        c = self._conn()
+        try:
+            rows = c.execute(
+                "SELECT * FROM delivery_attempts WHERE event_id=? ORDER BY attempt_id",
+                (event_id,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            c.close()
 
     def mark_sent(self, ev_id, sent_ts=None):
         ts = int(sent_ts or _now_ts())

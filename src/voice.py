@@ -11,6 +11,7 @@
 """
 import os
 import subprocess
+import threading
 import time
 
 AUDIO_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audio")
@@ -58,7 +59,56 @@ def phrase_seconds(key):
     return 0.0
 
 
-def play_file(path):
+_PLAY_LOCK = threading.Lock()
+_PLAY_STATE_LOCK = threading.Lock()
+_CURRENT = {"state": None}
+
+
+def _interrupt_current():
+    """打断当前正在播放的音频（供 SOS 等高优先级播报使用）。"""
+    with _PLAY_STATE_LOCK:
+        state = _CURRENT.get("state")
+    if state is None:
+        return
+    state["interrupted"] = True
+    proc = state["proc"]
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+        except Exception:
+            pass
+
+
+def _run_player(cmd, interrupt=False, timeout=20):
+    if interrupt:
+        _interrupt_current()
+    with _PLAY_LOCK:
+        if interrupt:
+            _interrupt_current()
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        state = {"proc": proc, "interrupted": False}
+        with _PLAY_STATE_LOCK:
+            _CURRENT["state"] = state
+        try:
+            rc = proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = -1
+        finally:
+            with _PLAY_STATE_LOCK:
+                if _CURRENT.get("state") is state:
+                    _CURRENT["state"] = None
+        if state["interrupted"]:
+            return "interrupted"
+        return "ok" if rc == 0 else "failed"
+
+
+def play_file(path, interrupt=False):
+    """播放本地音频。返回 "ok" / "interrupted" / False。
+
+    interrupt=True 会先终止当前正在播放的音频再接管，用于 SOS 打断普通播报。
+    """
     if not os.path.exists(path):
         return False
     # aplay 只吃 WAV；MP3 交给 ffplay。顺序反了会白跑一次失败。
@@ -69,16 +119,15 @@ def play_file(path):
         cmds = (["aplay", "-q", path],
                 ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path])
     for cmd in cmds:
-        try:
-            subprocess.run(cmd, check=True, timeout=20,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            return True
-        except Exception:
-            continue
+        res = _run_player(cmd, interrupt=interrupt)
+        if res == "ok":
+            return "ok"
+        if res == "interrupted":
+            return "interrupted"
     return False
 
 
-def speak(text, key=None, strict=False):
+def speak(text, key=None, strict=False, interrupt=False):
     """优先本地音频，其次在线合成，最后打印。返回实际使用的方式。
 
     strict=True 用于安全路径（问候 / 消解 / 故障 / SOS）：
@@ -86,14 +135,24 @@ def speak(text, key=None, strict=False):
     而用云 TTS 播报安全提示，等于把「老人有没有被问到」交给网络。
     本地文件缺失时，用最响的方式报错并打印，让问题在调试期暴露，
     而不是在老人家里安静地不发生。
+
+    interrupt=True 用于 SOS：打断正在播放的普通音频并优先接管。
+    返回 "interrupted" 表示本次普通播报被打断，调用方不应再设置冻结窗。
     """
     if key and key in PHRASES:
-        if play_file(os.path.join(AUDIO_DIR, PHRASES[key])):
+        res = play_file(os.path.join(AUDIO_DIR, PHRASES[key]), interrupt=interrupt)
+        if res == "ok":
             return "local"
+        if res == "interrupted":
+            return "interrupted"
         alt = FALLBACK.get(key)
-        if alt and play_file(os.path.join(AUDIO_DIR, PHRASES[alt])):
-            print("[提示] audio/%s 缺失，本次用 %s 代替。" % (PHRASES[key], PHRASES[alt]))
-            return "local"
+        if alt:
+            res = play_file(os.path.join(AUDIO_DIR, PHRASES[alt]), interrupt=interrupt)
+            if res == "ok":
+                print("[提示] audio/%s 缺失，本次用 %s 代替。" % (PHRASES[key], PHRASES[alt]))
+                return "local"
+            if res == "interrupted":
+                return "interrupted"
         if strict:
             print("[!!] 安全语音缺失：audio/%s —— 这一句没有播出去。"
                   % PHRASES[key])
@@ -106,8 +165,11 @@ def speak(text, key=None, strict=False):
         os.makedirs(AUDIO_DIR, exist_ok=True)
         out = os.path.join(AUDIO_DIR, "_cache.mp3")
         asyncio.run(edge_tts.Communicate(text, "zh-CN-XiaoxiaoNeural").save(out))
-        if play_file(out):
+        res = play_file(out, interrupt=interrupt)
+        if res == "ok":
             return "edge-tts"
+        if res == "interrupted":
+            return "interrupted"
     except Exception:
         pass
     print("[SPEAK] %s" % text)
@@ -227,7 +289,7 @@ def _send_raw(text, attempts=3, timeout=10):
     return False, errors
 
 
-def push_family(text, attempts=3, timeout=10):
+def push_family(text, attempts=3, timeout=10, event_id=None):
     """推送给家属。按已配置的通道逐个发，任一成功即算送达。
 
     为什么不能只看 HTTP 200：PushPlus 在 token 过期、当日限额、内容被拦截时
@@ -238,10 +300,11 @@ def push_family(text, attempts=3, timeout=10):
     没配置任何通道就打印，并在文档里写明：此时本设备只有本地语音提醒。
     不要像某些方案那样，明明没有通知动作，却播报「已通知家属」。
 
-    第17周迁移（离线补发 + 双时间戳）：
-      - 先落本地队列再发送；发送成功才标 delivered；
-      - 失败保留 pending，下次 push 前按入队顺序自动重试；
-      - 延迟 >30s 才送达的标 recovered（原始时间保留，不冒充实时）。
+    投递语义：
+      - 同一 event_id 复用同一条待发记录；已 delivered 的直接返回 True，不重复发送；
+      - 每次发送尝试写入 delivery_attempts（开始/结束时间、成功与否、错误）；
+      - 不再在这里隐式 flush 旧 pending 行；事件层按同一 event_id 显式重试即可；
+      - 失败保留 pending 供补发，>20s 才送达标 recovered（原始时间保留，不冒充实时）。
     """
     if not _push_channels():
         print("[PUSH] %s" % text)
@@ -250,22 +313,24 @@ def push_family(text, attempts=3, timeout=10):
     from delivery import get_queue
     q = get_queue()
 
-    # 先补发历史 pending（最多 3 条），避免旧事件被新事件一直压在后面
-    try:
-        q.flush(lambda ev: _send_raw(ev["text"], attempts=1, timeout=timeout)[0], limit=3)
-    except Exception as e:                                   # noqa: BLE001
-        print("[PUSH] 补发重试异常：%s" % e)
+    if event_id:
+        existing = q.find_by_event(event_id)
+        if existing and existing["status"] == "delivered":
+            return True
 
-    ev_id = q.enqueue("push", text)
+    row_id = q.enqueue("push", text, event_id=event_id)
+    attempt_id = q.begin_attempt(row_id, event_id or "")
     ok, errors = _send_raw(text, attempts=attempts, timeout=timeout)
+    err_text = "; ".join(str(e) for e in errors) or "all channels failed"
+    q.finish_attempt(attempt_id, ok, "" if ok else err_text)
     if ok:
-        st = q.mark_sent(ev_id)
+        st = q.mark_sent(row_id)
         if st == "recovered":
             print("[PUSH] 补发送达：原始时间已保留，不当作实时")
         return True
 
-    q.mark_failed(ev_id, "; ".join(str(e) for e in errors) or "all channels failed")
-    _push_record_failure(text, "; ".join(str(e) for e in errors))
+    q.mark_failed(row_id, err_text)
+    _push_record_failure(text, err_text)
     return False
 
 

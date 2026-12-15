@@ -95,18 +95,45 @@ class VoiceIntegrationTest(unittest.TestCase):
         self.assertEqual(q.pending_count(), 0)
         self.assertEqual(q.dual_state()["delivered"], 1)
 
-    def test_failure_then_retry_on_next_push(self):
+    def test_failure_then_retry_same_event_id_is_idempotent(self):
+        q = delivery.get_queue()
+        with mock.patch.object(self.voice, "_push_channels", return_value=[("x", "k")]), \
+             mock.patch.object(self.voice, "_send_raw", return_value=(False, ["boom"])) as send, \
+             mock.patch.object(self.voice, "_push_record_failure", return_value=None):
+            self.assertFalse(self.voice.push_family("异常", event_id="EV-1"))
+        self.assertEqual(q.pending_count(), 1)
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(q.find_by_event("EV-1")["status"], "pending")
+        self.assertEqual(len(q.attempts_for_event("EV-1")), 1)
+
+        with mock.patch.object(self.voice, "_push_channels", return_value=[("x", "k")]), \
+             mock.patch.object(self.voice, "_send_raw", return_value=(True, [])) as send:
+            self.assertTrue(self.voice.push_family("异常", event_id="EV-1"))
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(q.pending_count(), 0)
+        self.assertEqual(q.dual_state()["delivered"], 1)
+        atts = q.attempts_for_event("EV-1")
+        self.assertEqual(len(atts), 2)
+        self.assertEqual([a["ok"] for a in atts], [0, 1])
+
+        # 同一事件已送达后再次重试：不再发送，也不新增记录
+        with mock.patch.object(self.voice, "_push_channels", return_value=[("x", "k")]), \
+             mock.patch.object(self.voice, "_send_raw", return_value=(True, [])) as send:
+            self.assertTrue(self.voice.push_family("异常", event_id="EV-1"))
+        self.assertEqual(send.call_count, 0)
+        self.assertEqual(q.dual_state()["delivered"], 1)
+        self.assertEqual(len(q.attempts_for_event("EV-1")), 2)
+
+    def test_failure_keeps_pending_until_flush(self):
         with mock.patch.object(self.voice, "_push_channels", return_value=[("x", "k")]), \
              mock.patch.object(self.voice, "_send_raw", return_value=(False, ["boom"])), \
              mock.patch.object(self.voice, "_push_record_failure", return_value=None):
             self.assertFalse(self.voice.push_family("异常"))
         q = delivery.get_queue()
         self.assertEqual(q.pending_count(), 1)
-        with mock.patch.object(self.voice, "_push_channels", return_value=[("x", "k")]), \
-             mock.patch.object(self.voice, "_send_raw", return_value=(True, [])):
-            self.assertTrue(self.voice.push_family("平安"))
-        self.assertEqual(q.pending_count(), 0)
-        self.assertEqual(q.dual_state()["delivered"], 2)
+        # 幂等重试不再隐式补发别的 pending；显式 flush 仍可补发
+        sent, failed, remaining = q.flush(lambda ev: True)
+        self.assertEqual((sent, failed, remaining), (1, 0, 0))
 
 
 if __name__ == "__main__":

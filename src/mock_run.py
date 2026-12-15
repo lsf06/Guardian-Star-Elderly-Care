@@ -246,7 +246,7 @@ def main():
             def reset_input_buffer(self):
                 self.reset_calls += 1
 
-        def _blocking_speak(text, key=None, strict=False):
+        def _blocking_speak(text, key=None, strict=False, interrupt=False):
             time.sleep(BLOCK)            # 模拟 aplay 前台播放
             return "local"
 
