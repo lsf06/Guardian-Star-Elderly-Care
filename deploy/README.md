@@ -44,9 +44,21 @@ journalctl -u family-center.service -f
 sudo systemctl restart guardian.service family-center.service
 ```
 
+5. 验证开机自启：
+
+```bash
+bash deploy/verify_autostart.sh
+# 重启后再跑一次，确认服务仍是本次开机后启动
+# 可选：kill guardian 主进程验证 Restart=always（约中断 5 秒，看护/演示时不要跑）
+bash deploy/verify_autostart.sh --restart-test
+```
+
+预期最后一行 `开机自启验证: PASS`。
+
 ## 边界（必须如实说明）
 
 - `Restart=always` / `RestartSec=5` 只解决**进程退出**后的自动拉起；进程卡死、树莓派断电、SD 卡损坏、网络中断都不会被它修复。硬件看门狗（`watchdog` 设备 / 外部看门狗）**未实现、未配置**。
+- `verify_autostart.sh` 只验证 systemd 配置与进程状态（enabled/active/本次开机后启动、环境文件权限、端口监听），不验证硬件链路；脚本尚未在真机上运行过。
 - 设备端事件、`boot_count` 与心跳写入 SQLite，重启后仍可查；但 systemd 拉起次数本身不进入事件账本。
 - 家属端对外监听（`--host 0.0.0.0`）必须设置 token，否则程序拒绝启动。
 - 推送 token / webhook 只放 `guardian.env`，不要写进仓库、unit 文件或日志。
