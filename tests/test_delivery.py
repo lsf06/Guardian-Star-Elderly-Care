@@ -63,8 +63,10 @@ class QueueTest(unittest.TestCase):
         self.assertEqual((sent, failed, remaining), (0, 1, 1))
 
     def test_classify_boundary(self):
-        self.assertEqual(delivery.classify_delivery(1000, 1029), "live")
-        self.assertEqual(delivery.classify_delivery(1000, 1031), "recovered")
+        # 2026-12-15：阈值 30s → 20s，边界断言同步下移（原 1029/1031 已不适用）
+        self.assertEqual(delivery.classify_delivery(1000, 1019), "live")      # 19s <= 20
+        self.assertEqual(delivery.classify_delivery(1000, 1021), "recovered")  # 21s > 20
+        self.assertEqual(delivery.classify_delivery(1000, 1029), "recovered")  # 29s：本次改动新增的判定变化
         self.assertEqual(delivery.classify_delivery(0, 0), "live")
 
 

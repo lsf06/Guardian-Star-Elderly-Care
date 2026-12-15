@@ -17,7 +17,7 @@ import sqlite3
 import time
 from datetime import datetime
 
-RECOVERED_DELAY_S = 30
+RECOVERED_DELAY_S = 20
 DEFAULT_DB = os.path.join("data", "_delivery.db")
 
 
