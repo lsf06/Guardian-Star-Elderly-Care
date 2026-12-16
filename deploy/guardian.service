@@ -11,7 +11,7 @@ User=lsf
 WorkingDirectory=/home/lsf/Guardian-Star-Elderly-Care
 # 令牌 / webhook / API key 放仓库外的环境文件（chmod 600），不要提交进 Git
 EnvironmentFile=-/home/lsf/guardian.env
-ExecStart=/usr/bin/python3 /home/lsf/Guardian-Star-Elderly-Care/src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --pin-sos 27 --door-open-level 1 --checkin-times 9:00,20:00
+ExecStart=/usr/bin/python3 /home/lsf/Guardian-Star-Elderly-Care/src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --pin-sos 27 --door-open-level 0 --checkin-times 9:00,20:00
 # 进程异常退出后自动拉起；这不等同于硬件看门狗（断电/死机仍需外部看护）
 Restart=always
 RestartSec=5
