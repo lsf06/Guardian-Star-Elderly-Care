@@ -25,7 +25,7 @@ from event_manager import (DEFAULT_DB, EVENT_TITLES, STATUS_TEXTS,  # noqa: E402
                            EventManager)
 import voice  # noqa: E402
 
-PAGE = """<!doctype html>
+PAGE = r"""<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
