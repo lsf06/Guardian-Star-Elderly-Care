@@ -79,6 +79,18 @@ function esc(s) {
     {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 function ts(s) { return s ? String(s).replace('T', ' ').slice(0, 19) : '—'; }
+function tsAny(v) {
+  if (v == null || v === '') return '—';
+  if (typeof v === 'number' || /^[0-9.]+$/.test(String(v))) {
+    const n = Number(v);
+    if (!n) return '—';
+    const d = new Date(n * 1000);
+    const p = x => String(x).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+      + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  return ts(v);
+}
 function secs(v) { return (v == null) ? '—' : (v + ' 秒'); }
 async function api(path, body) {
   const opt = {method: body ? 'POST' : 'GET',
@@ -125,7 +137,7 @@ function renderDevices(d) {
         + ' ｜ 最后心跳：' + esc(ts(v.last_seen_at)) + '（' + esc(v.age_s) + ' 秒前）'
         + ' ｜ 雷达：' + (v.radar_ok ? '正常' : '无输出')
         + ' ｜ 启动次数：' + esc(v.boot_count)
-        + (v.boot_at ? ' ｜ 最近启动：' + esc(ts(v.boot_at)) : '')
+        + (v.boot_at ? ' ｜ 最近启动：' + esc(tsAny(v.boot_at)) : '')
         + (v.note ? ' ｜ 备注：' + esc(v.note) : '') + '</div>';
     }).join('');
   }
@@ -160,7 +172,7 @@ function renderDevices(d) {
     html += '</div>';
   }
   if (d.boot && d.boot.last_boot_at) {
-    html += '<div class="meta">设备最近启动：' + esc(ts(d.boot.last_boot_at))
+    html += '<div class="meta">设备最近启动：' + esc(tsAny(d.boot.last_boot_at))
       + ' ｜ 累计启动 ' + esc(d.boot.boot_count || 0) + ' 次</div>';
   }
   box.innerHTML = html;
