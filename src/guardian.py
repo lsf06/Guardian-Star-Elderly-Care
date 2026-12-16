@@ -221,7 +221,11 @@ class Guardian:
         if door_open:
             if self.door_since is None:
                 self.door_since = now
-            if (now - self.door_since >= cfg.away_confirm) and self.mode != "AWAY":
+            if seen:
+                # 门开着但雷达看得见人（通风/拿快递）：重新计时，不累计离家
+                self.door_since = now
+            if (now - self.door_since >= cfg.away_confirm) and self.mode != "AWAY" \
+                    and not seen:
                 self.mode = "AWAY"
                 self.episode = None
                 self.ask_kind = None
@@ -233,14 +237,14 @@ class Guardian:
             if self.door_since is not None:
                 dur = now - self.door_since
                 self.door_since = None
-                if dur < cfg.away_confirm:
-                    self.suppress_until = now + cfg.suppress_short
-                    ev.append(("short_door", "短时开关门 %.0f 秒，压制判定 %.0f 秒"
-                               % (dur, cfg.suppress_short)))
-                elif self.mode == "AWAY":
+                if self.mode == "AWAY":
                     self.mode = "HOME"
                     self.armed = False          # 回家后必须重新看到人，才允许再次武装
                     ev.append(("home", "门已关闭，退出离家模式"))
+                elif dur < cfg.away_confirm:
+                    self.suppress_until = now + cfg.suppress_short
+                    ev.append(("short_door", "短时开关门 %.0f 秒，压制判定 %.0f 秒"
+                               % (dur, cfg.suppress_short)))
 
         # 3) 看到人 ------------------------------------------------------
         if seen:
@@ -259,7 +263,7 @@ class Guardian:
             if self.episode is not None and self.ask_kind != "checkin":
                 self.episode = None              # 人回来了，本次事件结束
                 self.ask_kind = None
-            if self.mode == "AWAY":
+            if self.mode == "AWAY" and not door_open:
                 self.mode = "HOME"
                 ev.append(("home", "雷达看到人，判定已回家"))
 
