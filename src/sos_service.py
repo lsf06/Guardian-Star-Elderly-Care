@@ -12,7 +12,7 @@ import queue
 import threading
 import time
 
-SOS_TEXT = "紧急求助！请帮帮这位老人，请帮忙拨打 120 或联系家属！"
+SOS_TEXT = "紧急求助！请帮帮这位老人，请帮忙拨打幺二零，或者联系家属。"
 
 
 class SosService:

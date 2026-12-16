@@ -201,7 +201,7 @@ def main():
             if sos:
                 print("\n>>> [SOS] 红键按下：直接推送，不看雷达、不看门磁")
                 voice.push_family("老人按下了求助键，请立即致电确认；如无应答请拨打 120。")
-                announce(args, g, "紧急求助！请帮帮这位老人，请帮忙拨打 120 或联系家属！", "sos")
+                announce(args, g, "紧急求助！请帮帮这位老人，请帮忙拨打幺二零，或者联系家属。", "sos")
 
             for kind, text in events:
                 print("\n>>> [%s] %s" % (kind, text))

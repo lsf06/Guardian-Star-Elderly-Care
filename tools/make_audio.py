@@ -14,12 +14,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from audio_kit import KITS, convert   # noqa: E402
+from audio_kit import KITS, OPTIONAL, convert   # noqa: E402
 
-# 文案以 audio_kit.KITS 为准，避免两处不一致；只有 SOS 单独写，
-# 因为 TTS 会把「120」念成「一百二十」，紧急时刻要念「一二零」。
-TEXTS = {k: t for k, _f, t, _l, _h in KITS}
-TEXTS["sos"] = "紧急求助！请帮帮这位老人，请帮忙拨打一二零，或者联系家属。"
+TEXTS = {k: t for k, _f, t, _l, _h in KITS + OPTIONAL}
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "audio")
 

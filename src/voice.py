@@ -23,7 +23,7 @@ PHRASES = {
     "resolved":   "resolved.wav",    # 好的，您没事就好。
     "fault":      "fault.wav",       # 我这边的雷达好像没连上，请看一下线。
     "away":       "away.wav",        # 您要出门呀？路上慢点。
-    "sos":        "sos.wav",         # 紧急求助！请帮忙拨打 120 或联系家属！
+    "sos":        "sos.wav",         # 紧急求助！请帮忙拨打幺二零，或者联系家属。
     "checkin":    "checkin.wav",     # 奶奶，我来看看您。您拍一下手边的键，我就放心了。
     "sos_offline": "sos_offline.wav",  # 已收到求助，但当前通知未成功发送。
     "unclaimed": "unclaimed.wav",  # 家人尚未确认求助，请再次按红键或请邻居帮忙。
