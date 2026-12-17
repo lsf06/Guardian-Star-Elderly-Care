@@ -376,6 +376,9 @@ def main():
                 print("[提示] " + text)
             elif kind == "away":
                 print("[状态] " + text)
+                _announce(g, ser_ref.get("ser"),
+                          "出门了呀，那我不打扰了。", "away",
+                          ser_lock=ser_lock)
             elif kind == "chat":
                 spawn_chat(args)
             else:
