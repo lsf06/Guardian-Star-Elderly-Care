@@ -14,7 +14,7 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ld2410 import Decoder                 # noqa: E402
+from ld2410 import Decoder, STATE_NAMES   # noqa: E402
 from guardian import Config, Guardian      # noqa: E402
 from event_manager import EventManager     # noqa: E402
 from notifier import EventNotifier, NotificationWorker  # noqa: E402
@@ -61,6 +61,16 @@ def retry_delay(attempts, base, max_delay=300.0):
     return min(max(0.0, float(base)) * (2 ** n), float(max_delay))
 
 
+def read_demo_radar(path):
+    """演示模式：读取模拟雷达控制文件。1=看到人，0=看不到人，读不到返回 None。"""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = f.read().strip()
+        return 1 if raw.startswith("1") else 0
+    except Exception:
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", default="/dev/ttyAMA0")
@@ -104,6 +114,12 @@ def main():
     ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="off",
                     help="第一代最小原型默认关闭陪聊（P2 可选）")
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
+    ap.add_argument("--demo-radar", action="store_true",
+                    help="演示模式：不读真实雷达串口，用 data/demo_radar.txt 控制（1=看到人，0=看不到人）；仅用于展示流程，非真实雷达")
+    ap.add_argument("--demo-radar-file", default=None,
+                    help="演示模式控制文件路径（默认 仓库/data/demo_radar.txt）")
+    ap.add_argument("--radar-log", action="store_true",
+                    help="打印真实雷达‘看到人/看不到人’变化日志（便于现场展示）")
     args = ap.parse_args()
 
     if args.install_check:
@@ -182,9 +198,22 @@ def main():
     else:
         print("[提示] --no-gpio：红键/绿键/门磁均未启用")
 
-    ser_ref["ser"] = open_serial(args.port, args.baud)
-    if ser_ref["ser"] is None:
-        print("[WARN] 雷达串口不可用：红键 SOS 仍可工作；主循环每 5 秒重试串口")
+    demo_radar_enabled = bool(args.demo_radar)
+    demo_radar_file = args.demo_radar_file or os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "data", "demo_radar.txt")
+    if demo_radar_enabled:
+        os.makedirs(os.path.dirname(demo_radar_file), exist_ok=True)
+        with open(demo_radar_file, "w", encoding="utf-8") as f:
+            f.write("1\n")
+        print("[DEMO] 雷达演示模式（模拟输入，非真实雷达）：%s" % demo_radar_file)
+        print("[DEMO] 已重置为 1=看到人；另开窗口 echo 0 > %s 模拟看不到人，echo 1 恢复"
+              % demo_radar_file)
+        ser_ref["ser"] = None
+    else:
+        ser_ref["ser"] = open_serial(args.port, args.baud)
+        if ser_ref["ser"] is None:
+            print("[WARN] 雷达串口不可用：红键 SOS 仍可工作；主循环每 5 秒重试串口")
 
     opened = em.open_events()
     if opened:
@@ -212,18 +241,27 @@ def main():
         url=(args.heartbeat_url or None),
         token=(args.heartbeat_token or os.environ.get("GUARDIAN_FAMILY_TOKEN", "")),
         boot_count=boot["boot_count"], boot_at=boot["boot_ts"])
-    hb.beat_once(radar_ok=(ser_ref.get("ser") is not None), note="startup")
+    hb.beat_once(radar_ok=(ser_ref.get("ser") is not None or demo_radar_enabled), note="startup")
     hb.start(radar_ok_provider=lambda: (
-        ser_ref.get("ser") is not None and g.mode != "FAULT",
+        (ser_ref.get("ser") is not None or demo_radar_enabled) and g.mode != "FAULT",
         "mode=%s" % g.mode))
+
+    prev_presence = {"v": None}
 
     def tick():
         nonlocal dec, last_state, last_sweep, last_retry
         nonlocal last_serial_try, serial_warned_at
         now = time.time()
         frames = []
+        demo_frame = False
         ser = ser_ref.get("ser")
-        if ser is None:
+        if demo_radar_enabled:
+            st = read_demo_radar(demo_radar_file)
+            if st is not None and st != last_state:
+                last_state = st
+                print("[DEMO] 模拟雷达：%s" % ("看到人（1）" if st else "看不到人（0）"))
+            demo_frame = True
+        elif ser is None:
             if now - last_serial_try >= 5.0:
                 last_serial_try = now
                 new_ser = open_serial(args.port, args.baud, quiet=True)
@@ -262,6 +300,17 @@ def main():
 
         for f in frames:
             last_state = f["state"]
+        if args.radar_log and frames:
+            f = frames[-1]
+            presence = f["state"] != 0
+            if presence != prev_presence["v"]:
+                prev_presence["v"] = presence
+                if presence:
+                    print("[雷达] 检测到人 state=%s 运动距离=%dcm 静止距离=%dcm"
+                          % (STATE_NAMES.get(f["state"], "?"),
+                             f.get("move_dist", 0), f.get("still_dist", 0)))
+                else:
+                    print("[雷达] 没检测到人 state=none")
 
         hit = pressed["flag"]
         pressed["flag"] = False
@@ -270,7 +319,8 @@ def main():
         now_tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
         was_armed = g.armed
         events = g.update(now, seen=(last_state != 0), door_open=door_open,
-                          pressed=hit, frame_ok=bool(frames), now_tod=now_tod)
+                          pressed=hit, frame_ok=(bool(frames) or demo_frame),
+                          now_tod=now_tod)
         if g.armed and not was_armed and last_state != 0:
             print("[雷达] 看到人，守护已就绪")
 

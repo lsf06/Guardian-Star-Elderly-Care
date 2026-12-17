@@ -174,6 +174,19 @@ class GuardianMainHelperTest(unittest.TestCase):
         self.assertEqual(guardian_main.retry_delay(20, 20), 300.0)
 
 
+class DemoRadarTest(unittest.TestCase):
+    def test_read_demo_radar_file(self):
+        tmp = tempfile.mkdtemp(prefix="guardian_demo_")
+        path = os.path.join(tmp, "demo_radar.txt")
+        self.assertIsNone(guardian_main.read_demo_radar(path))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("1\n")
+        self.assertEqual(guardian_main.read_demo_radar(path), 1)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("0\n")
+        self.assertEqual(guardian_main.read_demo_radar(path), 0)
+
+
 class WorkerShutdownTest(unittest.TestCase):
     def test_close_drains_queued_jobs_before_exit(self):
         calls = []
