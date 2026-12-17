@@ -289,7 +289,7 @@ python src/test_door.py --pin 18
 ```bash
 # 0. 环境体检（在树莓派上，仓库根目录）
 python src/preflight.py
-# 期望：串口 PASS、依赖 PASS、7 句语音 PASS
+# 期望：串口 PASS、依赖 PASS、9 条语音 PASS
 # 声卡 WARN 可以接受（还没插音箱）
 
 # 1. 串口通了没
