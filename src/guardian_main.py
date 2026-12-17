@@ -268,22 +268,29 @@ def main():
 
         lt = time.localtime(now)
         now_tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
+        was_armed = g.armed
         events = g.update(now, seen=(last_state != 0), door_open=door_open,
                           pressed=hit, frame_ok=bool(frames), now_tod=now_tod)
+        if g.armed and not was_armed and last_state != 0:
+            print("[雷达] 看到人，守护已就绪")
 
         # 红键 SOS 已由 sos-worker 独立线程处理（见 SosService），不在这里等待/创建
         for kind, text in events:
             if kind == "ask":
+                print("[ASK] 长时间没看到人，询问：%s" % cfg.ask_text)
                 _announce(g, ser_ref.get("ser"), cfg.ask_text, "ask",
                           ser_lock=ser_lock)
             elif kind == "checkin":
                 # 主动确认：到点请老人按绿键回应；绿键只证明按得动、听到了。
+                print("[CHECKIN] 到点主动确认：%s" % cfg.checkin_text)
                 _announce(g, ser_ref.get("ser"), cfg.checkin_text, "checkin",
                           ser_lock=ser_lock)
             elif kind == "ask_again":
+                print("[ASK_AGAIN] 仍无回应，补问：%s" % cfg.ask_text_again)
                 _announce(g, ser_ref.get("ser"), cfg.ask_text_again, "ask_again",
                           ser_lock=ser_lock)
             elif kind == "resolved":
+                print("[RESOLVED] 已确认：%s" % cfg.resolved_text)
                 _announce(g, ser_ref.get("ser"), cfg.resolved_text, "resolved",
                           ser_lock=ser_lock)
             elif kind == "escalate":
