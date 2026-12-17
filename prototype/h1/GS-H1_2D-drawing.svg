@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 297" width="420mm" height="297mm" font-family="Noto Sans SC, Microsoft YaHei, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#2c4639"/>
+    </marker>
+    <marker id="arrowGold" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#a4814b"/>
+    </marker>
+    <style>
+      .outline { fill: none; stroke: #203a30; stroke-width: .55; }
+      .thin { fill: none; stroke: #203a30; stroke-width: .25; }
+      .dash { fill: none; stroke: #7d897f; stroke-width: .22; stroke-dasharray: 3 2; }
+      .center { fill: none; stroke: #a4814b; stroke-width: .2; stroke-dasharray: 6 2 1 2; }
+      .dim { fill: none; stroke: #2c4639; stroke-width: .22; marker-start: url(#arrow); marker-end: url(#arrow); }
+      .dimGold { fill: none; stroke: #a4814b; stroke-width: .25; marker-start: url(#arrowGold); marker-end: url(#arrowGold); }
+      .leader { fill: none; stroke: #7d897f; stroke-width: .22; }
+      .text { fill: #203a30; font-size: 2.25px; }
+      .small { fill: #6f796e; font-size: 1.95px; }
+      .tiny { fill: #8a9489; font-size: 1.7px; }
+      .gold { fill: #a4814b; }
+      .title { fill: #203a30; font-size: 4.4px; font-weight: 700; }
+      .subtitle { fill: #6f796e; font-size: 2.2px; }
+      .th { fill: #ffffff; font-size: 1.9px; font-weight: 600; }
+      .td { fill: #203a30; font-size: 1.9px; }
+      .k { fill: #7d897f; font-size: 1.75px; }
+      .v { fill: #203a30; font-size: 2.05px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="420" height="297" fill="#ffffff"/>
+  <rect x="8" y="8" width="404" height="281" fill="none" stroke="#203a30" stroke-width=".5"/>
+
+  <!-- title, top left -->
+  <text x="14" y="18.5" class="title">守护星 H1 外观手板 · 2D 尺寸图</text>
+  <text x="14" y="23.5" class="subtitle">GUARDIAN STAR / H1 APPEARANCE HANDBOARD / REV 0.1 / UNIT: mm / SCALE 1:1</text>
+  <line x1="14" y1="26" x2="206" y2="26" stroke="#c6a15b" stroke-width=".35"/>
+
+  <!-- ================= TOP VIEW ================= -->
+  <text x="14" y="34" class="subtitle">俯视 / TOP VIEW</text>
+  <circle cx="100" cy="115" r="90" class="outline"/>
+  <circle cx="100" cy="115" r="87.5" class="dash"/>
+  <circle cx="100" cy="115" r="30" class="outline"/>
+  <circle cx="131" cy="152" r="11" class="outline"/>
+  <circle cx="131" cy="152" r="11" fill="#B33B2E" fill-opacity=".15" stroke="none"/>
+  <!-- centerlines -->
+  <line x1="5" y1="115" x2="195" y2="115" class="center"/>
+  <line x1="100" y1="20" x2="100" y2="210" class="center"/>
+  <!-- radar window arc (front +X) -->
+  <path d="M185.83 87.93 A90 90 0 0 1 185.83 142.07" class="outline" stroke-width="2.2" stroke="#203a30"/>
+  <path d="M183.1 89.3 A87.4 87.4 0 0 1 183.1 140.7" class="thin" stroke-width=".4" stroke="#c6a15b"/>
+  <!-- usb-c rear arc -->
+  <path d="M10.17 109.51 A90 90 0 0 0 10.17 120.49" stroke="#203a30" stroke-width="2" fill="none"/>
+  <!-- trim ring -->
+  <circle cx="100" cy="115" r="90.4" fill="none" stroke="#c6a15b" stroke-width=".25" stroke-dasharray="1 1"/>
+
+  <!-- top view dimensions -->
+  <line x1="10" y1="219" x2="190" y2="219" class="dim"/>
+  <text x="100" y="216" text-anchor="middle" class="text">Ø180</text>
+  <line x1="100" y1="219" x2="100" y2="225" class="thin"/>
+  <line x1="10" y1="219" x2="10" y2="205" class="thin"/>
+  <line x1="190" y1="219" x2="190" y2="205" class="thin"/>
+
+  <!-- leaders and labels -->
+  <text x="14" y="41" class="text">Ø60 确认键</text>
+  <text x="14" y="45.5" class="small">中心开孔 Ø60.7</text>
+
+  <path d="M127 152 L155 176" class="leader"/>
+  <text x="158" y="181" class="text">Ø22 SOS</text>
+  <text x="158" y="185" class="small">中心 X31 / Y37</text>
+
+  <text x="14" y="55" class="small">前 +X →</text>
+  <path d="M14 59 H36" stroke="#a4814b" stroke-width=".25" marker-end="url(#arrowGold)"/>
+
+  <!-- ================= FRONT VIEW ================= -->
+  <text x="220" y="34" class="subtitle">正视 / FRONT VIEW（+X 方向）</text>
+  <text x="220" y="39" class="tiny">雷达窗位于前壁，按键在顶面；侧面腰线为连续环。</text>
+
+  <!-- front outline: 180 wide, 58 high, top fillet 8, bottom 6 -->
+  <path d="M226 180 H394 A6 6 0 0 0 400 174 V130 A8 8 0 0 0 392 122 H228 A8 8 0 0 0 220 130 V174 A6 6 0 0 0 226 180 Z" class="outline"/>
+  <!-- trim band -->
+  <path d="M220 148.7 H400 V151.1 H220 Z" fill="#c6a15b" fill-opacity=".45" stroke="#a4814b" stroke-width=".25"/>
+  <!-- radar window -->
+  <rect x="283" y="156" width="54" height="10" rx="1.8" fill="#bcc7bf" stroke="#203a30" stroke-width=".35"/>
+  <!-- top keys -->
+  <rect x="280" y="120.8" width="60" height="1.2" rx=".5" fill="#e8e1d3" stroke="#203a30" stroke-width=".3"/>
+  <rect x="262" y="120.8" width="22" height="1.2" rx=".5" fill="#b33b2e" stroke="#7d2a22" stroke-width="0"/>
+  <text x="310" y="119" text-anchor="middle" class="tiny">确认 / SOS 键帽高出 1.2</text>
+
+  <!-- dimensions -->
+  <line x1="220" y1="191" x2="400" y2="191" class="dim"/>
+  <text x="310" y="188" text-anchor="middle" class="text">180</text>
+  <line x1="405" y1="122" x2="405" y2="180" class="dim"/>
+  <text x="408" y="151" class="text" transform="rotate(90 408 151)" text-anchor="middle">58</text>
+  <line x1="220" y1="180" x2="220" y2="191" class="thin"/>
+  <line x1="400" y1="180" x2="400" y2="191" class="thin"/>
+  <line x1="405" y1="122" x2="392" y2="122" class="thin"/>
+
+  <!-- callouts -->
+  <path d="M337 160 L355 160" class="leader"/>
+  <text x="358" y="161" class="text">雷达窗 54×10</text>
+  <path d="M248 145 L260 149" class="leader"/>
+  <text x="230" y="143" class="small">金色腰线</text>
+  <path d="M340 122 L352 112" class="leader"/>
+  <text x="354" y="112" class="small">键帽顶 59.2</text>
+  <text x="354" y="116" class="tiny">壳体高 58</text>
+
+  <!-- ================= NOTES ================= -->
+  <text x="220" y="49" class="text" style="font-weight:600;">说明 / NOTES</text>
+  <text x="220" y="55" class="small">1. 所有尺寸单位 mm；未注公差 ±0.3；STL 为几何基准。</text>
+  <text x="220" y="59" class="small">2. 本图为外观手板，不含电子；内部预排布另见内部排布示意。</text>
+  <text x="220" y="63" class="small">3. 壳体高 58；键帽高出 1.2；总高 59.2。</text>
+  <text x="220" y="67" class="small">4. 壁厚 2.5；雷达窗独立，不喷金属漆；孔位以 STL 为准。</text>
+  <text x="220" y="71" class="small">5. 3D 打印建议：SLA ±0.2 / FDM ±0.3；装配间隙 0.3–0.5。</text>
+  <text x="220" y="75" class="small">6. 底部 5×5 扬声器孔、后侧 6 条散热槽，详见右下详图。</text>
+
+  <!-- ================= DETAILS ================= -->
+  <text x="220" y="203" class="text" style="font-weight:600;">底部扬声器格栅 / DETAIL A</text>
+  <g fill="none" stroke="#203a30" stroke-width=".3">
+    <circle cx="230" cy="212" r="1.1"/><circle cx="234.2" cy="212" r="1.1"/><circle cx="238.4" cy="212" r="1.1"/><circle cx="242.6" cy="212" r="1.1"/><circle cx="246.8" cy="212" r="1.1"/>
+    <circle cx="230" cy="216.2" r="1.1"/><circle cx="234.2" cy="216.2" r="1.1"/><circle cx="238.4" cy="216.2" r="1.1"/><circle cx="242.6" cy="216.2" r="1.1"/><circle cx="246.8" cy="216.2" r="1.1"/>
+    <circle cx="230" cy="220.4" r="1.1"/><circle cx="234.2" cy="220.4" r="1.1"/><circle cx="238.4" cy="220.4" r="1.1"/><circle cx="242.6" cy="220.4" r="1.1"/><circle cx="246.8" cy="220.4" r="1.1"/>
+    <circle cx="230" cy="224.6" r="1.1"/><circle cx="234.2" cy="224.6" r="1.1"/><circle cx="238.4" cy="224.6" r="1.1"/><circle cx="242.6" cy="224.6" r="1.1"/><circle cx="246.8" cy="224.6" r="1.1"/>
+    <circle cx="230" cy="228.8" r="1.1"/><circle cx="234.2" cy="228.8" r="1.1"/><circle cx="238.4" cy="228.8" r="1.1"/><circle cx="242.6" cy="228.8" r="1.1"/><circle cx="246.8" cy="228.8" r="1.1"/>
+  </g>
+  <text x="256" y="214" class="small">5 × 5 孔，Ø2.2，节距 4.2</text>
+  <text x="256" y="218.5" class="small">中心 X37.4 / Y28.4（底面）</text>
+  <text x="256" y="223" class="small">后侧 USB-C：11 × 5，中心高 14.5</text>
+  <text x="256" y="227.5" class="small">后侧散热槽：6 ×（2 × 8），中心高 22</text>
+  <text x="220" y="237" class="tiny">A 向为底面仰视；孔位与槽位以 STL 为准。</text>
+
+  <!-- ================= PARTS TABLE ================= -->
+  <text x="14" y="237" class="text" style="font-weight:600;">零件清单 / BILL OF PARTS</text>
+  <rect x="14" y="240" width="178" height="8" fill="#203a30"/>
+  <text x="17" y="245.3" class="th">文件</text>
+  <text x="94" y="245.3" class="th">数量</text>
+  <text x="108" y="245.3" class="th">体积</text>
+  <text x="128" y="245.3" class="th">材料 / 颜色</text>
+  <line x1="14" y1="248" x2="192" y2="248" stroke="#203a30" stroke-width=".3"/>
+
+  <g class="td">
+    <text x="17" y="253.5">01 top-shell</text><text x="94" y="253.5">1</text><text x="108" y="253.5">82 cm³</text><text x="128" y="253.5">白色树脂 / 暖灰白漆</text>
+    <text x="17" y="259">02 bottom-shell</text><text x="94" y="259">1</text><text x="108" y="259">98 cm³</text><text x="128" y="259">白色树脂 / 暖灰白漆</text>
+    <text x="17" y="264.5">03 trim-ring</text><text x="94" y="264.5">1</text><text x="108" y="264.5">6 cm³</text><text x="128" y="264.5">白色树脂 / 香槟金</text>
+    <text x="17" y="270">04 confirm-key</text><text x="94" y="270">1</text><text x="108" y="270">8 cm³</text><text x="128" y="270">白色树脂 / 暖白</text>
+    <text x="17" y="275.5">05 sos-key</text><text x="94" y="275.5">1</text><text x="108" y="275.5">1 cm³</text><text x="128" y="275.5">白色树脂 / 交通红</text>
+    <text x="17" y="281">06 radar-window</text><text x="94" y="281">1</text><text x="108" y="281">1 cm³</text><text x="128" y="281">烟灰透明 PC / 不喷漆</text>
+  </g>
+  <line x1="14" y1="284" x2="192" y2="284" stroke="#203a30" stroke-width=".3"/>
+
+  <!-- ================= TITLE BLOCK ================= -->
+  <rect x="272" y="244" width="130" height="40" fill="none" stroke="#203a30" stroke-width=".4"/>
+  <line x1="272" y1="254" x2="402" y2="254" stroke="#203a30" stroke-width=".25"/>
+  <line x1="272" y1="263" x2="402" y2="263" stroke="#203a30" stroke-width=".25"/>
+  <line x1="272" y1="272" x2="402" y2="272" stroke="#203a30" stroke-width=".25"/>
+  <line x1="320" y1="254" x2="320" y2="284" stroke="#203a30" stroke-width=".25"/>
+  <line x1="366" y1="254" x2="366" y2="284" stroke="#203a30" stroke-width=".25"/>
+  <line x1="272" y1="283" x2="402" y2="283" stroke="#203a30" stroke-width=".25"/>
+
+  <text x="276" y="250" class="text" style="font-weight:700;">守护星 H1</text>
+  <text x="324" y="250" class="small">外观手板 / 2D 尺寸图</text>
+  <text x="276" y="260" class="k">图号</text><text x="282" y="260" class="v">GS-H1-DWG-001</text>
+  <text x="324" y="260" class="k">版本</text><text x="330" y="260" class="v">0.1</text>
+  <text x="370" y="260" class="k">日期</text><text x="378" y="260" class="v">2026-12-17</text>
+  <text x="276" y="269" class="k">外形</text><text x="282" y="269" class="v">Ø180 × 58</text>
+  <text x="324" y="269" class="k">单位</text><text x="330" y="269" class="v">mm</text>
+  <text x="370" y="269" class="k">比例</text><text x="378" y="269" class="v">1:1</text>
+  <text x="276" y="279" class="k">材料</text><text x="282" y="279" class="v">SLA/PETG + 喷漆</text>
+  <text x="370" y="279" class="k">页</text><text x="376" y="279" class="v">1 / 1</text>
+</svg>

@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>守护星 GUARDIAN STAR — 将安心，留在客厅</title>
-<meta name="description" content="守护星是一款面向独居老人场景的居家状态确认终端概念。本页面为产品概念展示，功能状态以硬件实测核验为准。">
+<meta name="description" content="守护星是一款面向独居老人场景的居家状态确认终端。2026-12-17：红键 SOS 真机全链路通过，80 项自动化测试通过；H1 外观手板与工厂打样资料已备。">
 <meta name="theme-color" content="#F7F2E9">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://lsf06.github.io/Guardian-Star-Elderly-Care/">
 <meta property="og:title" content="守护星 GUARDIAN STAR — 将安心，留在客厅">
-<meta property="og:description" content="产品概念展示：无屏幕、无摄像头、确认键 + 红色 SOS。功能状态待硬件实测核验。">
+<meta property="og:description" content="产品概念展示：无屏幕、无摄像头、确认键 + 红色 SOS。2026-12-17 红键 SOS 真机全链路通过，H1 外观手板文件已备。">
 <meta property="og:image" content="https://lsf06.github.io/Guardian-Star-Elderly-Care/assets/images/hero.jpg">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="997">
@@ -474,6 +474,7 @@
     width:100%; height:auto; aspect-ratio:16/11; object-fit:cover;
     display:block; transition:transform 1.1s var(--ease-out);
   }
+  .media-row figure img.wide{ aspect-ratio:auto; height:auto; object-fit:contain; }
   .media-row figure:hover img,
   .tech-grid figure:hover img{ transform:scale(1.035); }
   .media-row figure figcaption{
@@ -761,6 +762,8 @@
   .wf-status::before{ content:""; width:5px; height:5px; border-radius:50%; background:var(--amber); }
   .wf-status.is-plan{ background:rgba(25,21,16,.08); color:var(--ink-2); }
   .wf-status.is-plan::before{ background:var(--ink-3); }
+  .wf-status.is-ok{ background:rgba(46,125,107,.10); color:var(--mint-2); }
+  .wf-status.is-ok::before{ background:var(--mint); }
   .wf-summary{
     margin-top:12px; max-width:40em;
     font-size:1rem; line-height:1.9; color:var(--ink-2);
@@ -1176,7 +1179,7 @@
 
   /* ---------- 动效 ---------- */
   @keyframes lineUp{ from{ transform:translateY(112%); } to{ transform:none; } }
-  @keyframes fadeUp{ from{ opacity:0; transform:translateY(18px); } to{ opacity:1; transform:none; } }
+  @keyframes fadeUp{ from{ transform:translateY(18px); } to{ transform:none; } }
   @keyframes heroMedia{ from{ opacity:0; transform:scale(1.14); } to{ opacity:1; transform:scale(1.04); } }
   @keyframes scrollCue{ 0%{ transform:translateY(-14px); opacity:0; } 22%{ opacity:1; } 100%{ transform:translateY(44px); opacity:0; } }
   @keyframes phoneFloat{ 0%,100%{ transform:translateY(0); } 50%{ transform:translateY(-6px); } }
@@ -1513,18 +1516,99 @@
   .sound-btn[aria-pressed="false"] .on-ic{ display:none; }
   .sound-btn[aria-pressed="false"] .off-ic{ display:block; }
 
+  /* ---------- 期末样机 / prototype ---------- */
+  .home-update{
+    margin-top:26px; padding-left:14px; border-left:2px solid var(--amber);
+    font-size:12.5px; line-height:1.75; color:#4C463D; max-width:34em;
+  }
+  .home-update b{ color:var(--amber-2); font-weight:600; letter-spacing:.02em; }
+  .home-update a{ color:var(--ink); text-decoration:underline; text-underline-offset:3px; }
+  .tag.is-done{
+    background:rgba(46,125,107,.10); border-color:rgba(46,125,107,.32); color:var(--mint-2);
+  }
+  .tag.is-done::before{ background:var(--mint); }
+  .tag.is-wip{
+    background:var(--amber-soft); border-color:rgba(180,123,60,.32); color:var(--amber-2);
+  }
+  .proto-status{ display:flex; flex-wrap:wrap; gap:8px; margin-top:22px; }
+  .proto-layout{
+    display:grid; grid-template-columns:minmax(250px,.62fr) minmax(0,1.38fr);
+    gap:clamp(28px,4.5vw,64px); align-items:start;
+  }
+  .proto-poster{ margin:0; position:sticky; top:calc(var(--nav-h) + 22px); }
+  .proto-poster a{
+    display:block; border-radius:16px; overflow:hidden; background:var(--dark);
+    box-shadow:0 34px 60px -38px rgba(25,21,16,.65), 0 0 0 1px rgba(25,21,16,.08);
+    transition:transform .5s var(--ease-out), box-shadow .5s ease;
+  }
+  .proto-poster a:hover{ transform:translateY(-4px); box-shadow:0 44px 70px -38px rgba(25,21,16,.72), 0 0 0 1px rgba(25,21,16,.08); }
+  .proto-poster img{ display:block; width:100%; height:auto; aspect-ratio:1/2; object-fit:cover; }
+  .proto-poster figcaption{ margin-top:12px; font-size:11px; line-height:1.7; color:var(--ink-3); letter-spacing:.02em; }
+  .proto-copy{ min-width:0; }
+  .proto-block{ border-top:1px solid var(--line); padding-top:24px; margin-top:24px; }
+  .proto-block:first-child{ border-top:0; padding-top:0; margin-top:0; }
+  .proto-block h2{ font-size:clamp(1.45rem,2.3vw,2.05rem); line-height:1.32; margin:0 0 14px; letter-spacing:.005em; }
+  .proto-block p{ font-size:.94rem; line-height:1.95; color:var(--ink-2); }
+  .proto-warning{
+    margin-top:16px; padding:14px 16px; border-left:3px solid var(--amber);
+    border-radius:0 12px 12px 0; background:var(--amber-soft);
+    color:var(--ink-2) !important; font-size:.86rem !important; line-height:1.85 !important;
+  }
+  .proto-warning b{ color:var(--amber-2); }
+  .proto-files{ border-top:1px solid var(--line); margin-top:6px; }
+  .proto-file{
+    display:grid; grid-template-columns:30px minmax(0,1fr) auto; gap:14px; align-items:center;
+    padding:15px 0; border-bottom:1px solid var(--line); color:inherit; text-decoration:none;
+    transition:background .25s ease, padding .25s var(--ease);
+  }
+  .proto-file:hover{ background:rgba(255,253,248,.6); padding-inline:8px; margin-inline:-8px; border-radius:10px; }
+  .proto-fno{ font-family:var(--mono); font-size:10px; color:var(--amber); letter-spacing:.04em; align-self:start; padding-top:4px; }
+  .proto-file b{ display:block; font-size:.92rem; color:var(--ink); font-weight:600; line-height:1.5; }
+  .proto-file small{ display:block; margin-top:3px; font-size:.76rem; color:var(--ink-3); line-height:1.65; }
+  .proto-dl{ font-family:var(--mono); font-size:9.5px; color:var(--amber-2); white-space:nowrap; letter-spacing:.03em; }
+  .proto-evidence{ display:grid; gap:12px; }
+  .proto-evidence > div{ display:grid; grid-template-columns:42px minmax(0,1fr); gap:12px; font-size:.86rem; line-height:1.8; color:var(--ink-2); }
+  .proto-evidence b{ font-family:var(--mono); font-size:9.5px; letter-spacing:.04em; color:var(--mint-2); padding-top:2px; }
+  .proto-evidence > div:nth-child(3) b{ color:var(--amber-2); }
+  .proto-note{ margin-top:18px; font-size:.79rem !important; line-height:1.8 !important; color:var(--ink-3) !important; }
+  .proto-next{
+    margin-top:clamp(36px,5vw,64px); padding:clamp(24px,3.5vw,40px);
+    border-radius:22px; background:linear-gradient(150deg,var(--dark-3),var(--dark) 78%);
+    display:grid; grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);
+    gap:clamp(24px,4vw,52px); align-items:start; box-shadow:0 40px 80px -52px rgba(0,0,0,.9);
+  }
+  .proto-next .eyebrow{ color:var(--amber-3); }
+  .proto-next .eyebrow::before{ background:var(--amber-3); }
+  .proto-next h2{ color:var(--cream); font-size:clamp(1.6rem,2.4vw,2.2rem); line-height:1.3; margin:0; }
+  .proto-steps{ list-style:none; margin:0; padding:0; display:grid; gap:13px; }
+  .proto-steps li{ display:grid; grid-template-columns:26px minmax(0,1fr); gap:12px; padding-top:12px; border-top:1px solid rgba(246,241,231,.12); color:var(--cream-2); font-size:.86rem; line-height:1.75; }
+  .proto-steps li:first-child{ border-top:0; padding-top:0; }
+  .proto-steps b{ font-family:var(--mono); font-weight:400; font-size:10px; color:var(--amber-3); letter-spacing:.04em; padding-top:2px; }
+  .proto-actions{ display:flex; flex-wrap:wrap; gap:12px; margin-top:26px; }
+  .proto-actions .btn-ghost{ color:var(--ink); }
+
   @media (max-width:900px){
     .pg .sim-grid{ grid-template-columns:minmax(0,1fr); grid-template-areas:"device" "side" "phone"; }
     .pg .device{ position:static; }
     .pg .phone{ grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
     .pg .phone-title{ margin-bottom:2px; }
     .pg .phone-note{ margin-top:2px; }
+    .proto-layout{ grid-template-columns:minmax(0,1fr); }
+    .proto-poster{ position:static; max-width:340px; margin-inline:auto; }
+    .proto-next{ grid-template-columns:minmax(0,1fr); }
   }
   @media (max-width:600px){
     .pg .scenario-grid{ grid-template-columns:minmax(0,1fr); }
     .pg .log{ max-height:340px; min-height:180px; }
     .sound-btn span{ display:none; }
     .sound-btn{ padding:7px 10px; }
+    .proto-poster{ max-width:280px; }
+    .proto-file{ grid-template-columns:26px minmax(0,1fr); gap:10px; }
+    .proto-dl{ grid-column:2; padding-top:4px; }
+    .proto-actions .btn{ width:100%; }
+  }
+  @media print{
+    .js [data-reveal]{ opacity:1 !important; transform:none !important; transition:none !important; }
   }
 </style>
 <noscript>
@@ -1556,6 +1640,7 @@
       <a href="#/technology" data-route-link="technology">硬核技术</a>
       <a href="#/app" data-route-link="app">家属端</a>
       <a href="#/boundary" data-route-link="boundary">验证边界</a>
+      <a href="#/prototype" data-route-link="prototype">期末样机</a>
     </nav>
 
     <div class="nav-right">
@@ -1580,6 +1665,7 @@
   <a href="#/technology" data-route-link="technology">硬核技术</a>
   <a href="#/app" data-route-link="app">家属端</a>
   <a href="#/boundary" data-route-link="boundary">验证边界</a>
+  <a href="#/prototype" data-route-link="prototype">期末样机</a>
   <button class="m-cta" type="button" data-open-reserve>体验说明（演示）</button>
 </nav>
 
@@ -1612,6 +1698,7 @@
           <span>无摄像头</span>
           <span>确认键 + SOS</span>
         </div>
+        <p class="home-update"><b>2026-12-17</b> 红键 SOS 真机全链路通过；H1 外观手板已备。<a href="#/prototype">期末样机 →</a></p>
         <p class="home-placement">摆放建议：电视柜 / 边几开放台面，离沙发 2–4 m，别塞进封闭柜格。</p>
       </div>
 
@@ -1628,7 +1715,7 @@
         <div><span class="strip-num">02 · 人在场但不应答</span><b>约 13 小时</b><p>每日点名兜底，不让沉默持续太久。</p></div>
         <div><span class="strip-num">03 · 设备掉线 / 被拔掉</span><b>当天</b><p>状态回执缺失，家属当天可发现。</p></div>
       </div>
-      <p class="home-promise-note">以上为设计目标，非硬件实测；2 分钟 / 13 小时为逻辑推算，基于推荐摆位与默认参数，实际以整机联调为准。定义见仓库文档与「验证边界」页。</p>
+      <p class="home-promise-note">2 分钟 / 13 小时仍为设计目标与逻辑推算；红键 SOS 全链路已于 2026-12-17 真机通过，其余场景见「验证边界」页。</p>
     </div>
 
     <section class="home-film" aria-labelledby="filmTitle">
@@ -1661,7 +1748,7 @@
       <div class="media-row">
         <figure data-reveal>
           <img src="assets/images/detail.jpg" width="970" height="695" alt="守护星概念设备的磨砂机身、中央确认键与红色 SOS 键细节" decoding="async">
-          <figcaption>材质概念 · AI 生成</figcaption>
+          <figcaption>材质概念 · AI 生成 · 非实物</figcaption>
         </figure>
         <div class="media-copy" data-reveal style="--d:.08s">
           <p class="eyebrow">01 — 外观</p>
@@ -1688,7 +1775,7 @@
           </div>
           <figure data-reveal style="--d:.08s">
             <img src="assets/images/scene.jpg" width="1536" height="1024" alt="一位老人坐在客厅沙发上看电视，守护星概念设备置于电视柜上（情景示意，非安装位置）" decoding="async">
-            <figcaption>情景示意 · AI 生成，非安装示意</figcaption>
+            <figcaption>情景示意 · AI 生成 · 非实物，非安装示意</figcaption>
           </figure>
         </div>
       </div>
@@ -1858,11 +1945,11 @@
         <div class="wf-panel" role="tabpanel" id="wfPanel1" aria-labelledby="wfTab1" tabindex="0">
           <div class="wf-panel-top">
             <h2>平时，它只是安静地看着</h2>
-            <span class="wf-status">设计流程 · 待实测</span>
+            <span class="wf-status">已读帧 · 场景待跑</span>
           </div>
           <p class="wf-summary">不拍照、不录音，只判断屋里有没有人、门有没有开。</p>
           <div class="wf-cols">
-            <div class="wf-col"><span class="wf-k">设备 / 硬件</span><p>毫米波雷达感知有没有人、动不动；门磁记录门开没开。</p></div>
+            <div class="wf-col"><span class="wf-k">设备 / 硬件</span><p>雷达串口真机已读到约 10 帧/秒；门磁真机已确认开/关电平。静默、门磁否决与断流场景仍待跑。</p></div>
             <div class="wf-col"><span class="wf-k">系统动作</span><p>它不会因为一次没动静就报警，会先看是不是一段时间都不对劲。</p></div>
             <div class="wf-col"><span class="wf-k">家属端 / 结果</span><p>没有异常，就不打扰。</p></div>
           </div>
@@ -1871,7 +1958,7 @@
         <div class="wf-panel" role="tabpanel" id="wfPanel2" aria-labelledby="wfTab2" tabindex="0" hidden>
           <div class="wf-panel-top">
             <h2>觉得不对劲，先问一句</h2>
-            <span class="wf-status">演示流程 · 参数待标定</span>
+            <span class="wf-status">代码/测试通过 · 未回应已跑</span>
           </div>
           <p class="wf-summary">设备主动语音播报：先问，不直接报警。</p>
           <div class="wf-cols">
@@ -1884,26 +1971,26 @@
         <div class="wf-panel" role="tabpanel" id="wfPanel3" aria-labelledby="wfTab3" tabindex="0" hidden>
           <div class="wf-panel-top">
             <h2>没人回应，才联系家属</h2>
-            <span class="wf-status">设计链路 · 待联调</span>
+            <span class="wf-status">红键已通 · 点名未回应已跑</span>
           </div>
           <p class="wf-summary">它说的是“状态待核实”，不是“出事了”。</p>
           <div class="wf-cols">
-            <div class="wf-col"><span class="wf-k">设备 / 硬件</span><p>Wi-Fi 通信（设计）。</p></div>
+            <div class="wf-col"><span class="wf-k">设备 / 硬件</span><p>Wi-Fi 通信：红键 SOS 已通过 WxPusher 真机验证；点名“未回应”已跑，雷达静默升级仍待跑。</p></div>
             <div class="wf-col"><span class="wf-k">系统动作</span><p>再提醒一次；仍然没有回应，就把这件事标成“待家属核实”。整个过程不需要老人按任何键：30 秒到点自动升级。</p></div>
-            <div class="wf-col"><span class="wf-k">家属端 / 结果</span><p>家属端显示“状态待核实”，请先打电话确认；通知链路待联调。</p></div>
+            <div class="wf-col"><span class="wf-k">家属端 / 结果</span><p>红键 SOS 与点名“未回应”已能在真机家属端走完四步处理；雷达静默升级后的流程仍待真机验证。</p></div>
           </div>
         </div>
 
         <div class="wf-panel" role="tabpanel" id="wfPanel4" aria-labelledby="wfTab4" tabindex="0" hidden>
           <div class="wf-panel-top">
             <h2>红色 SOS，随时能按</h2>
-            <span class="wf-status">设计功能 · 待实测</span>
+            <span class="wf-status is-ok">真机全链路已通过 · 2026-12-17</span>
           </div>
           <p class="wf-summary">不用等设备来问。</p>
           <div class="wf-cols">
-            <div class="wf-col"><span class="wf-k">设备 / 硬件</span><p>红色 SOS 实体按键（硬件待实测）。</p></div>
-            <div class="wf-col"><span class="wf-k">系统动作</span><p>本地先响，同时尝试通知家属；本地呼救和远程通知是两条独立链路。</p></div>
-            <div class="wf-col"><span class="wf-k">家属端 / 结果</span><p>远程通知未联调前，不保证一定送达。</p></div>
+            <div class="wf-col"><span class="wf-k">设备 / 硬件</span><p>红色 SOS 实体按键已在真机通过；现有功能机为 Ø60 红键，H1 外观版目标为 Ø22。</p></div>
+            <div class="wf-col"><span class="wf-k">系统动作</span><p>本地先响，同时通知家属；本地呼救和远程通知两条链路已跑通，断网失败会明确记录并在恢复后补发。</p></div>
+            <div class="wf-col"><span class="wf-k">家属端 / 结果</span><p>WxPusher 微信通知 + 家属端四步处理已通过；推送成功不等于家属已读，仍需人工确认。</p></div>
           </div>
         </div>
 
@@ -1925,7 +2012,7 @@
         <p class="eyebrow">另一条兜底</p>
         <h2>每天两次点名，防止“人还在，但动不了”。</h2>
         <p>每天 9:00 和 20:00（可配置），设备会主动问一句。老人按一下确认键，就记一次“今日已完成主动确认”；没有回应，才进入上面的核实流程。</p>
-        <p class="wf-daily-note">设计值，不是硬件实测；它和异常升级是两条不同的路径。点名依赖老人愿意按：明确拒绝按的老人，它会退化成「每天两次提醒家属」的设备——这一条要提前跟家属说清楚。</p>
+        <p class="wf-daily-note">代码与软件测试已通过；真机“未回应”分支已跑，正常回应待跑。它和异常升级是两条不同的路径。点名依赖老人愿意按：明确拒绝按的老人，它会退化成「每天两次提醒家属」的设备——这一条要提前跟家属说清楚。</p>
       </section>
 
       <div class="tech-next" data-reveal>
@@ -1946,8 +2033,8 @@
 
       <div class="tech-grid">
         <figure data-reveal>
-          <img src="assets/images/hardware.jpg" width="2400" height="1350" alt="树莓派、LD2410C 雷达模块、门磁与按键的硬件组合示意" decoding="async">
-          <figcaption>硬件概念示意 · AI 生成</figcaption>
+          <img class="wide" src="assets/images/hardware.jpg" width="2400" height="1350" alt="树莓派、LD2410C 雷达模块、门磁与按键的硬件组合示意" decoding="async">
+          <figcaption>硬件概念示意 · AI 生成 · 非实物</figcaption>
         </figure>
         <div class="tech-copy" data-reveal style="--d:.08s">
           <p class="eyebrow">01 — 硬件</p>
@@ -1974,8 +2061,8 @@
           </div>
         </div>
         <figure data-reveal style="--d:.08s">
-          <img src="assets/images/door.jpg" width="2400" height="1324" alt="门框上的有线门磁与手持门磁模块的特写" decoding="async">
-          <figcaption>门磁概念示意 · AI 生成</figcaption>
+          <img class="wide" src="assets/images/door.jpg" width="2400" height="1324" alt="门框上的有线门磁与手持门磁模块的特写" decoding="async">
+          <figcaption>门磁概念示意 · AI 生成 · 非实物</figcaption>
         </figure>
       </div>
 
@@ -1987,16 +2074,16 @@
           <span class="arch-arrow" aria-hidden="true">→</span>
           <div class="arch-node"><span class="n">02</span><b>本地处理</b><small>树莓派 5 · 状态机</small></div>
           <span class="arch-arrow" aria-hidden="true">→</span>
-          <div class="arch-node is-design"><span class="n">03</span><b>通信层</b><small>设计架构 · 待联调</small></div>
+          <div class="arch-node"><span class="n">03</span><b>通信层</b><small>WxPusher · 红键已通</small></div>
           <span class="arch-arrow" aria-hidden="true">→</span>
-          <div class="arch-node is-design"><span class="n">04</span><b>家属端</b><small>设计架构 · 待联调</small></div>
+          <div class="arch-node"><span class="n">04</span><b>家属端</b><small>四步处理 · 红键已通</small></div>
         </div>
-        <p class="arch-note">虚线节点为设计架构，尚未完成真实通信、后端处理与消息推送联调。</p>
+        <p class="arch-note">红键 SOS 与点名“未回应”的通信/家属端已真机通过；雷达静默升级后的通知场景仍在联调。</p>
       </section>
 
       <div class="tech-points" data-reveal>
         <div><span>01</span><b>只感知，不拍摄</b><p>雷达只判断有没有人、动不动；门磁只记录门开合。没有摄像头。</p></div>
-        <div><span>02</span><b>本地判断</b><p>状态机在树莓派上运行；安全播报用本地预录音频，设计上断网也能播。</p></div>
+        <div><span>02</span><b>本地判断</b><p>状态机在树莓派上运行；安全播报用本地预录音频，已在真机喇叭播放；断网补发有初步证据。</p></div>
         <div><span>03</span><b>云端只负责陪聊与通知</b><p>陪聊和远程通知才需要网络；安全判定不依赖云。</p></div>
       </div>
 
@@ -2041,17 +2128,17 @@
           <article class="verify-card">
             <span class="st ok">已回归</span>
             <h3>软件回归</h3>
-            <p>同一次异常事件只升级一次，有回归测试保护。</p>
+            <p>80 项自动化测试全部通过；同一次异常事件只升级一次，有回归测试保护。</p>
           </article>
           <article class="verify-card">
-            <span class="st wait">待实测</span>
+            <span class="st ok">已点亮</span>
             <h3>硬件单模块</h3>
-            <p>雷达、门磁、按键与音频尚未完成接线核验。</p>
+            <p>树莓派 5、雷达串口、门磁、红/绿键、9 条语音、USB 音箱与 WxPusher 均已在真机逐项验证。</p>
           </article>
           <article class="verify-card">
-            <span class="st wait">待联调</span>
+            <span class="st ok">红键已通</span>
             <h3>整机联调</h3>
-            <p>通信、后端处理与消息推送链路尚未联调。</p>
+            <p>红键 SOS 已走通本地→WxPusher→家属端四步处理；T02-1/T02-3 与点名“未回应”已跑，T02-4、正常回应、雷达静默仍待。</p>
           </article>
         </div>
         <p class="verify-note">代码存在 ≠ 软件回归 ≠ 硬件实测 ≠ 整机联调。指标定义与回归记录见 <a href="https://github.com/lsf06/Guardian-Star-Elderly-Care/tree/main/docs" target="_blank" rel="noopener">GitHub 仓库 docs/</a>。</p>
@@ -2060,47 +2147,47 @@
       <section class="audit-block" aria-labelledby="auditTitle" data-reveal>
         <div class="audit-head">
           <p class="eyebrow" style="margin:0">功能状态清单</p>
-          <h2 id="auditTitle">七项功能，全部待硬件实测核验</h2>
+          <h2 id="auditTitle">七项功能，按证据分三档。</h2>
         </div>
         <div class="audit-panel">
           <ul class="audit">
             <li>
               <span class="audit-idx">01</span>
-              <div class="audit-main"><h3>雷达感知</h3><p>提供传感范围内的目标存在及运动信息，不作为健康或跌倒诊断依据。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>雷达感知</h3><p>真机已读到约 10 帧/秒；静默、门磁否决与断流场景仍待跑。</p></div>
+              <span class="tag">已读帧 · 场景待跑</span>
             </li>
             <li>
               <span class="audit-idx">02</span>
-              <div class="audit-main"><h3>门磁事件采集</h3><p>采集门体开合事件，为居家状态判断提供辅助信息。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>门磁事件采集</h3><p>真机确认开门/关门电平；长期使用场景待跑。</p></div>
+              <span class="tag is-done">真机已确认</span>
             </li>
             <li>
               <span class="audit-idx">03</span>
-              <div class="audit-main"><h3>异常确认流程</h3><p>状态符合设定规则时启动待确认流程，结合语音与按键确认。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>异常确认流程</h3><p>软件测试通过；真机点名“未回应”分支已跑，正常回应与雷达静默升级待跑。</p></div>
+              <span class="tag">未回应已跑 · 正常回应待跑</span>
             </li>
             <li>
               <span class="audit-idx">04</span>
-              <div class="audit-main"><h3>实体按键</h3><p>大尺寸实体按键，老人无需学习复杂操作。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>实体按键</h3><p>现有功能真机红/绿键已通过；H1 目标为 60 mm 确认 + 22 mm SOS，功能版需替换红键。</p></div>
+              <span class="tag is-done">真机红/绿已通过</span>
             </li>
             <li>
               <span class="audit-idx">05</span>
-              <div class="audit-main"><h3>语音播报</h3><p>扬声器播放预录语音，用于问候与引导确认。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>语音播报</h3><p>9 条 MeloTTS 语音与 USB 音箱已真机播放；到点触发“未回应”分支已跑，正常回应待跑。</p></div>
+              <span class="tag is-done">9 条语音 / 音箱通过</span>
             </li>
             <li>
               <span class="audit-idx">06</span>
-              <div class="audit-main"><h3>状态回执</h3><p>设计拟通过周期性状态回执，辅助家属了解设备状态。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>状态回执</h3><p>心跳与离线判断代码/测试通过；真机断电未测。</p></div>
+              <span class="tag">代码/测试通过 · 真机待测</span>
             </li>
             <li>
               <span class="audit-idx">07</span>
-              <div class="audit-main"><h3>家属端远程通知</h3><p>设计拟提示“状态待核实”，完整链路尚待联调验证。</p></div>
-              <span class="tag">待硬件实测核验</span>
+              <div class="audit-main"><h3>家属端远程通知</h3><p>红键 SOS 与点名“未回应”事件已真机走通 WxPusher + 家属端处理；雷达静默升级待跑。</p></div>
+              <span class="tag is-done">红键全链路已通过</span>
             </li>
           </ul>
-          <p class="fineprint">本页面所列功能状态为当前阶段的临时核验标记，并不代表相关功能已经完成开发或通过测试。实际可用状态需结合项目源码、硬件实物接线、模块测试记录及整机联调证据逐项核实。代码存在、编译通过或模拟运行成功，均不代表硬件功能已经通过验证。</p>
+          <p class="fineprint">本页按 2026-12-17 的证据分档：代码/测试、真机单模块、真机场景。红键 SOS 全链路已真机通过；未标注通过的项目仍待验证。推送成功不等于家属确认，代码存在不等于硬件实测。</p>
         </div>
         <div class="disclaimer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6 21 20H3z"/><path d="M12 9.5v4.4"/><path d="M12 17.1h.01"/></svg>
@@ -2222,6 +2309,101 @@
     </div>
   </section>
 
+  <!-- ================= #/prototype ================= -->
+  <section class="view page" data-view="prototype" id="view-prototype" aria-labelledby="protoTitle" hidden>
+    <div class="page-wrap">
+      <header class="page-head">
+        <p class="eyebrow">期末样机 / PROTOTYPE PACK</p>
+        <h1 class="page-title" id="protoTitle" tabindex="-1">先让它被看见，<span class="ln">再让里面归位。</span></h1>
+        <p class="page-sub">2026 年 12 月：一套可以交给工厂的 H1 外观手板文件，一张 80×160 cm 的墙报，一份 1000 元打样预算。外观版不含电子；功能版继续在现有真机上跑。</p>
+        <div class="proto-status">
+          <span class="tag is-done">红键 SOS 真机全链路已通</span>
+          <span class="tag is-done">80 项自动化测试通过</span>
+          <span class="tag is-wip">H1 手板文件已备，尚未打印</span>
+          <span class="tag">主动确认未回应分支已跑</span>
+        </div>
+      </header>
+
+      <div class="proto-layout">
+        <figure class="proto-poster" data-reveal>
+          <a href="prototype/poster/guardianstar-poster-80x160.pdf" target="_blank" rel="noopener">
+            <img src="prototype/poster/guardianstar-poster-80x160-web.jpg" width="1200" height="2400" alt="守护星 80×160cm 墙报：产品概念、当前证据与 H1 外观结构" loading="eager" fetchpriority="high" decoding="async">
+          </a>
+          <figcaption>墙报 80 × 160 cm · 点击查看 PDF · 可直接送印</figcaption>
+        </figure>
+
+        <div class="proto-copy">
+          <section class="proto-block" data-reveal>
+            <p class="eyebrow">01 — 这学期交什么</p>
+            <h2>不是把功能塞满，<span class="ln-m">是把它做成一个能拿出来的东西。</span></h2>
+            <p>H1 外观手板：Ø180 × 58 mm，三件式外壳，60 mm 确认键，22 mm SOS 键，前侧雷达窗，后侧 USB-C，底部 5×5 扬声器格栅。6 个 3D 打印件，1 个 3MF 装配视图。</p>
+            <p class="proto-warning"><b>不要混版：</b>当前功能真机仍是两个 Ø60 按键；H1 外观目标才是 60 mm 确认 + 22 mm SOS。做功能版时要先把红键换到 22 mm，并重测高度/手感。</p>
+          </section>
+
+          <section class="proto-block" data-reveal>
+            <p class="eyebrow">02 — 给工厂的 5 样东西</p>
+            <div class="proto-files">
+              <a class="proto-file" href="prototype/factory/guardianstar-H1-factory-brief.pdf" target="_blank" rel="noopener">
+                <span class="proto-fno">01</span>
+                <div><b>8 页工厂打样与对接资料</b><small>范围 / 9 项资料 / 6 个打印件 / CMF / 内部排布 / 1000 元预算 / 询价流程 / 验收</small></div>
+                <span class="proto-dl">PDF ↓</span>
+              </a>
+              <a class="proto-file" href="prototype/h1/GS-H1_2D-dimensions.pdf" target="_blank" rel="noopener">
+                <span class="proto-fno">02</span>
+                <div><b>H1 2D 尺寸图（A3）</b><small>俯视 / 正视 / 底部格栅详图；Ø180×58、Ø60、Ø22、2.5 mm 壁厚</small></div>
+                <span class="proto-dl">PDF ↓</span>
+              </a>
+              <a class="proto-file" href="prototype/h1/GS-H1_BOM.xlsx" download>
+                <span class="proto-fno">03</span>
+                <div><b>H1 零件清单 BOM</b><small>6 个打印件 + 后续功能件参考；材料、颜色、打印方向</small></div>
+                <span class="proto-dl">XLSX ↓</span>
+              </a>
+              <a class="proto-file" href="prototype/factory/guardianstar-H1-1000-budget.xlsx" download>
+                <span class="proto-fno">04</span>
+                <div><b>1000 元预算与询价表</b><small>12 项预算、3 家比价、资料清单、打样时间表</small></div>
+                <span class="proto-dl">XLSX ↓</span>
+              </a>
+              <a class="proto-file" href="prototype/h1/GS-H1_display-parts.3mf" download>
+                <span class="proto-fno">05</span>
+                <div><b>6 个 STL + 3MF 装配视图</b><small>顶壳 / 底壳 / 腰线 / 确认键 / SOS 键 / 雷达窗</small></div>
+                <span class="proto-dl">3MF ↓</span>
+              </a>
+            </div>
+            <p class="proto-note">逐个 STL 与尺寸数据在 GitHub <a href="https://github.com/lsf06/Guardian-Star-Elderly-Care/tree/main/prototype/h1" target="_blank" rel="noopener">prototype/h1</a>；BOM 另有 <a href="prototype/h1/GS-H1_BOM.pdf" target="_blank" rel="noopener">PDF 预览</a>。内部排布见第 5 页，价格需询价 3 家。</p>
+          </section>
+
+          <section class="proto-block" data-reveal>
+            <p class="eyebrow">03 — 证据到哪一步</p>
+            <div class="proto-evidence">
+              <div><b>已通</b><span>红键 SOS：本地落盘 → 音箱播报 → WxPusher → 家属端四步处理；2026-12-17 真机通过。</span></div>
+              <div><b>已跑</b><span>树莓派 5、LD2410C 串口、门磁、红/绿键、9 条语音、USB 音箱；单模块与整机首跑已完成。场景② T02-1/T02-3、场景③ 两次“未回应”点名事件也已通过。</span></div>
+              <div><b>待跑</b><span>场景② T02-4 干净复测；场景③ 正常回应；雷达静默 / 门磁否决 / 断流；systemd 自启。</span></div>
+            </div>
+            <p class="proto-note">以上是真机与软件测试的当前边界；不把“已收到推送”写成“家属已确认”，不把“外壳文件”写成“实物已打”。</p>
+          </section>
+        </div>
+      </div>
+
+      <div class="proto-next" data-reveal>
+        <div>
+          <p class="eyebrow">下一步 / NEXT</p>
+          <h2>先打印，再合盖。</h2>
+        </div>
+        <ol class="proto-steps">
+          <li><b>01</b><span>打印 6 件；顶壳/底壳先试装配，确认 0.3–0.5 mm 间隙。</span></li>
+          <li><b>02</b><span>喷漆：暖灰白机身 + 香槟金腰线 + 交通红 SOS；雷达窗不喷漆。</span></li>
+          <li><b>03</b><span>功能版：把现有 60 mm 红键换成 22 mm 自复位红键，重测高度/手感/固件。</span></li>
+          <li><b>04</b><span>内部支架、线材、散热和音箱腔体在功能版里再做，不塞进外观手板。</span></li>
+        </ol>
+      </div>
+
+      <div class="proto-actions" data-reveal>
+        <a class="btn btn-primary" href="prototype/factory/guardianstar-H1-factory-brief.pdf" target="_blank" rel="noopener">打开 8 页工厂资料 →</a>
+        <a class="btn btn-ghost" href="#/boundary">看完整验证边界 →</a>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= #/app ================= -->
   <section class="view app-page" data-view="app" id="view-app" aria-labelledby="appTitle" hidden>
     <div class="app-bg" aria-hidden="true">
@@ -2231,7 +2413,7 @@
       <div class="app-copy">
         <p class="eyebrow" style="justify-content:center">家属端</p>
         <h1 id="appTitle" tabindex="-1">不在身边，<span class="ln-m">也想早点知道。</span></h1>
-        <p>只呈现必要状态，减少打扰。界面为纯 HTML/CSS 概念设计。</p>
+        <p>只呈现必要状态，减少打扰。这里的手机界面是概念演示；真实家属端网页已在真机走通红键 SOS 四步处理。</p>
       </div>
 
       <div class="app-stage">
@@ -2300,7 +2482,7 @@
 
         <div class="app-note">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6 21 20H3z"/><path d="M12 9.5v4.4"/><path d="M12 17.1h.01"/></svg>
-          <span>概念设计演示，非真实监护结果。</span>
+          <span>概念界面，非真实截图；真实家属端已跑通红键 SOS 四步处理。</span>
         </div>
 
         <div class="app-guide">
@@ -2335,12 +2517,13 @@
         <a href="#/technology">硬核技术</a>
         <a href="#/app">家属端</a>
         <a href="#/boundary">验证边界</a>
+        <a href="#/prototype">期末样机</a>
         <a href="#top" data-scroll-top>返回顶部 ↑</a>
       </nav>
     </div>
     <div class="foot-bottom">
       <p>© 2026 守护星 GUARDIAN STAR | 产品概念展示。</p>
-      <p class="foot-note">本页面为产品概念展示，不构成销售要约；功能状态以硬件实测与整机联调结果为准。页面中的场景、硬件与产品视觉为 AI 生成的概念示意图，非实物照片。</p>
+      <p class="foot-note">2026-12-17：红键 SOS 真机全链路通过，80 项自动化测试通过；H1 外观手板文件已备、尚未打印。本页面为产品概念展示，不构成销售要约；页面中的场景、硬件与产品视觉为 AI 生成的概念示意图，非实物照片。</p>
     </div>
   </div>
 </footer>
@@ -2366,14 +2549,15 @@
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   /* ---------- Hash 路由 ---------- */
-  var ROUTES = ["home", "experience", "workflow", "technology", "app", "boundary"];
+  var ROUTES = ["home", "experience", "workflow", "technology", "app", "boundary", "prototype"];
   var TITLES = {
     home: "守护星 GUARDIAN STAR — 将安心，留在客厅",
     experience: "产品体验 · 守护星 GUARDIAN STAR",
     workflow: "产品机制 · 守护星 GUARDIAN STAR",
     technology: "硬核技术 · 守护星 GUARDIAN STAR",
     app: "家属端 · 守护星 GUARDIAN STAR",
-    boundary: "验证与边界 · 守护星 GUARDIAN STAR"
+    boundary: "验证与边界 · 守护星 GUARDIAN STAR",
+    prototype: "期末样机 · 守护星 GUARDIAN STAR"
   };
   var views = Array.prototype.slice.call(document.querySelectorAll(".view"));
   var routeLinks = Array.prototype.slice.call(document.querySelectorAll("[data-route-link]"));
@@ -3059,7 +3243,7 @@
   function pressRed(){
     bubble("bubble-device", "设备说", "紧急求助！请帮忙拨打 120 或联系家属！");
     play("assets/audio/sos.wav", null);
-    line("红键优先级最高：本地呼救优先，远程通知待联调");
+    line("红键优先级最高：本地呼救优先；真机已跑通红键 SOS 全链路（本页为交互演示）");
   }
   document.getElementById("keyGreen").addEventListener("click", pressGreen);
   document.getElementById("keyRed").addEventListener("click", pressRed);

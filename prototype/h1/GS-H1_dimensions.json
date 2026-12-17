@@ -1,0 +1,20 @@
+{
+  "part": "Guardian Star H1 appearance handboard",
+  "revision": "0.1",
+  "date": "2026-12-17",
+  "units": "mm",
+  "diameter_mm": 180.0,
+  "height_mm": 58.0,
+  "walls_mm": 2.5,
+  "key_sizes_mm": {
+    "confirm": 60.0,
+    "sos": 22.0
+  },
+  "body_material_prototype": "SLA photopolymer resin or PETG, sanded and painted warm gray-white",
+  "key_material_prototype": "SLA photopolymer resin, painted; confirm key warm white, SOS key signal red",
+  "trim_prototype": "SLA resin, champagne-gold metallic paint",
+  "radar_window": "smoked translucent PC or clear resin, 1.4 mm, no metallic paint",
+  "production_intent": "PC/ABS body, soft-touch keys, anodised aluminium-look trim for later production (not this prototype)",
+  "electronics": "none in this appearance handboard; internal space reserved for later functional version",
+  "note": "This is a concept appearance prototype. Functional version needs a 22 mm red button to replace the current 60 mm red button, plus internal brackets, wiring and thermal review."
+}
