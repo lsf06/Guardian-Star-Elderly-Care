@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="UTF-8">
+<title>守护星 · 独居老人居家求助与平安确认终端</title>
+<style>
+@page{size:800mm 1600mm;margin:0}
+*{box-sizing:border-box;margin:0}
+body{background:#f8f5ec;color:#153f35;width:800mm;height:1600mm;font:14mm/1.55 'Microsoft YaHei',sans-serif;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+main{position:relative;height:1600mm;overflow:hidden}
+header{height:498mm;background:linear-gradient(90deg,#0e2e27f5,#102c23d9 29%,#102c2300 64%),url('../../assets/images/hero.jpg') center bottom/cover;color:#fffdf3;padding:40mm 48mm;position:relative}
+small,.tag{display:block;font:700 10mm/1.3 Arial,'Microsoft YaHei';letter-spacing:1.35mm;color:#936331}
+.brand{display:flex;gap:10mm;align-items:center;font:600 13mm Arial;letter-spacing:3mm;color:#f2d29c}
+.brand svg{width:35mm}
+h1,h2,h3{font-family:'Noto Serif SC',SimSun,serif;line-height:1.15;font-weight:900}
+h1{font-size:110mm;margin:57mm 0 18mm;letter-spacing:2mm}
+header p{font-size:25mm;line-height:1.45;font-weight:600}
+header small{color:#f4dab0;margin-top:29mm}
+section{padding:0 48mm}
+h2{font-size:33mm;margin:13mm 0 16mm}
+h3{font-size:23mm;margin-bottom:8mm}
+p{font-size:14mm;line-height:1.62}
+.intro{height:327mm;display:grid;grid-template-columns:313mm 1fr;gap:35mm;align-items:center}
+.intro img{width:313mm;height:209mm;object-fit:contain}
+.intro p{color:#35554c}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:24mm;height:225mm;padding-top:30mm;background:#eee9dc}
+.flow div{border-top:1mm solid #b49667;padding-top:13mm}
+.flow b{display:block;font:600 10mm Arial;color:#956a37;letter-spacing:1mm;margin-bottom:10mm}
+.flow p{font-size:13.5mm}
+.design{height:305mm;display:flex;align-items:center;gap:34mm}
+.design img{width:308mm;height:214mm;object-fit:cover}
+.design h2{font-size:30mm}
+.design p{font-size:13mm}
+.numbers{display:flex;gap:22mm;margin:16mm 0 0}
+.numbers div{font-size:11mm}
+.numbers strong{display:block;font:700 22mm Arial;color:#183f36}
+.proof{height:245mm;background:#123b32;color:#fdf8eb;padding-top:31mm;display:flex;justify-content:space-between}
+.proof small{color:#e6c389}
+.proof p{font-size:13mm;line-height:1.85}
+.proof h2{font-size:27mm;margin:12mm 0}
+.qr{text-align:center;font-size:11mm}
+.qr img{width:125mm;display:block;margin:8mm auto;background:white;padding:4mm}
+.note{font-size:9.5mm;color:#c4d8cb;margin-top:12mm}
+
+</style>
+<main>
+<header>
+<div class="brand">
+<svg viewBox="0 0 100 100">
+<circle cx="50" cy="50" r="47" fill="none" stroke="currentColor" stroke-width="2"/>
+<path fill="currentColor" d="M50 9L57 43L91 50L57 57L50 91L43 57L9 50L43 43Z"/>
+</svg>GUARDIAN STAR</div>
+<h1>守护星</h1>
+<p>独居老人居家求助<br>与平安确认终端</p>
+<small>适老产品设计　 /　 2026 期末作品展</small>
+</header>
+<section class="intro">
+<img src="../../assets/images/scene.jpg">
+<div>
+<small>居家场景　 /　 HOME CARE</small>
+<h2>来不及按求助键，<br>家人怎么知道？</h2>
+<p>守护星在约定的时间主动问候。老人按一下大键就能报平安。如果再次问候后仍没有回应，设备会提醒家人打电话确认。</p>
+</div>
+</section>
+<section class="flow">
+<div>
+<b>01　/　SOS</b>
+<h3>红键求助</h3>
+<p>遇到困难时按下红键，设备记录求助时间，向家属手机发送提醒。</p>
+</div>
+<div>
+<b>02　/　CHECK-IN</b>
+<h3>大键报平安</h3>
+<p>听到语音问候，按下中间的大键。设备语音回应，记下本次确认。</p>
+</div>
+<div>
+<b>03　/　FOLLOW-UP</b>
+<h3>家属跟进</h3>
+<p>家属点击“已收到”，联系老人。记录采取的行动和处理结果后，结束本次求助。</p>
+</div>
+</section>
+<section class="design">
+<div>
+<small>外观设计　 /　 H1 PROTOTYPE</small>
+<h2>大键居中，红键独立</h2>
+<p>两枚按键一大一小，方便老人凭位置和大小区分。机身采用暖白色圆角外壳和香槟金腰线，适合放在客厅或床头。H1 外观样机待打样。</p>
+<div class="numbers">
+<div>
+<strong>Ø180</strong>机身直径 mm</div>
+<div>
+<strong>Ø60</strong>确认键 mm</div>
+<div>
+<strong>Ø22</strong>求助键 mm</div>
+</div>
+</div>
+<img src="../../assets/images/detail.jpg">
+</section>
+<section class="proof">
+<div>
+<small>功能原型实测　 /　 FIELD TESTS</small>
+<h2>断网时，求助记录保存在本机</h2>
+<p>恢复联网后自动补发，保留最初的求助时间。<br>补发成功后两次重启，均未重复发送初始提醒。<br>雷达断开时，红键仍能发起求助并通知家属。</p>
+<div class="note">图像为 AI 概念示意。实测使用独立功能原型，记录见项目测试日志第 33、38 节。</div>
+</div>
+<a class="qr" style="color:inherit;text-decoration:none" href="https://lsf06.github.io/Guardian-Star-Elderly-Care/">
+<img src="../../qr-code.png">扫码体验交互原型</a>
+</section>
+</main>
+</html>
+

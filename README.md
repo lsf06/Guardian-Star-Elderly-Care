@@ -46,7 +46,7 @@
 |---|---|---|---|
 | P0 主动求助与确认 | 红键 SOS、绿键确认、定时主动确认 | `src/sos_service.py` 独立线程；`src/guardian.py` 主动确认分支 | 红键 SOS 真机全链路通过；主动确认“未回应”与“正常回应”均真机通过 |
 | 统一事件中心 | 事件落盘、通知、认领、处理、关闭、无人认领提示、进程守护与指标 | `src/event_manager.py` / `src/notifier.py` / `src/family_center.py` / `src/delivery.py` / `src/reminders.py` / `deploy/` / `tools/metrics.py` | 红键 SOS、断网补发 T02-1~4、家属端认领关闭真机通过；systemd 重启后自启真机通过（2026-12-18） |
-| P1 环境感知辅助 | LD2410C 雷达静默、门磁离家、按键消解、每日点名 | `src/guardian.py` / `src/ld2410.py` | 真机已读帧（10 fps，坐雷达前 `both/still`）；4.5 断流已通过；阈值未标定，4.4 静默/门磁否决待跑 |
+| P1 环境感知辅助 | LD2410C 雷达静默、门磁离家、按键消解、每日点名 | `src/guardian.py` / `src/ld2410.py` | 真机已读帧（10 fps，坐雷达前 `both/still`）；4.5 断流已通过；4.4 演示模式通过（测试记录 42），真实静默/门磁否决未验收 |
 
 `guardian.py` 仍保留旧的雷达静默判定、门磁离家判断、按键消解、每日点名，但它们属于 P1 环境感知辅助触发，升级后统一进入事件中心；红键 SOS 由 `sos_service` 直接落盘/通知/播报，不经过雷达串口或旧状态机。这样以后更换传感器或主控，不需要重写核心求助业务。
 
