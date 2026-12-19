@@ -166,6 +166,10 @@ def main():
     ser_lock = threading.Lock()
 
     def announce_sos(text, kind, interrupt=True):
+        if _chat_busy["flag"]:
+            _chat_stop.set()
+            voice.stop_speaking()
+            print("[聊天] SOS 优先，结束对话")
         _announce(g, ser_ref.get("ser"), text, kind,
                   interrupt=interrupt, ser_lock=ser_lock)
 
@@ -470,6 +474,12 @@ def main():
     except KeyboardInterrupt:
         print("\n退出。统计：%r" % (g.counts,))
     finally:
+        _chat_stop.set()
+        voice.stop_speaking()
+        for _ in range(20):
+            if not _chat_busy["flag"]:
+                break
+            time.sleep(0.05)
         hb.stop()
         sos_service.close()
         worker.close(timeout=5.0)

@@ -133,7 +133,12 @@ check_service "$GUARDIAN_SVC" 1
 check_service "$FAMILY_SVC" 0
 
 if command -v ss >/dev/null 2>&1; then
-  if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${FAMILY_PORT}$"; then
+  port_up() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${FAMILY_PORT}$"; }
+  for _ in 1 2 3 4 5 6; do
+    port_up && break
+    sleep 0.5
+  done
+  if port_up; then
     pass "家属端端口 ${FAMILY_PORT} 正在监听"
   elif systemctl is-active --quiet "$FAMILY_SVC" 2>/dev/null; then
     fail "家属端服务 active 但端口 ${FAMILY_PORT} 未监听（查 guardian.env 与 journalctl -u $FAMILY_SVC）"
