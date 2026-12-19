@@ -246,6 +246,9 @@ def main():
     print("启动。silence=%.0fs，主动确认计划 %s，门磁 Pin%d，按键 Pin%d，事件库 %s" % (
         cfg.silence, ["%g" % h for h in cfg.checkin_times],
         args.pin_door, args.pin_button, em.db_path))
+    if args.chat_mode == "voice":
+        threading.Thread(target=preload_vosk_model, daemon=True,
+                         name="vosk-preload").start()
 
     hb = HeartbeatClient(
         manager=(None if args.heartbeat_url else em),
@@ -756,6 +759,26 @@ def record_utterance(args, stop_event=None):
     return _sherpa_transcribe(wav)
 
 _VOSK_MODEL = None
+_VOSK_LOCK = threading.Lock()
+
+
+def preload_vosk_model():
+    """--chat-mode voice 启动时后台预加载识别模型，避免首次对话让老人干等 8 秒。"""
+    global _VOSK_MODEL
+    try:
+        import vosk
+        model_dir = os.environ.get("GUARDIAN_VOSK_MODEL", "vosk-model-small-cn-0.22")
+        if not os.path.isdir(model_dir):
+            print("[聊天] 模型预加载跳过：目录不存在 %s" % model_dir)
+            return
+        with _VOSK_LOCK:
+            if _VOSK_MODEL is not None:
+                return
+            t0 = time.time()
+            _VOSK_MODEL = vosk.Model(model_dir)
+        print("[聊天] 语音识别模型已预加载（%.1fs）" % (time.time() - t0))
+    except Exception as e:  # noqa: BLE001
+        print("[聊天] 模型预加载失败（首次识别时再试）：%s" % e)
 
 
 def _sherpa_transcribe(wav):
@@ -784,8 +807,12 @@ def _sherpa_transcribe(wav):
 
     try:
         if _VOSK_MODEL is None:
-            print("[识别] 首次加载模型，约 1–2 秒…")
-            _VOSK_MODEL = vosk.Model(model_dir)
+            with _VOSK_LOCK:
+                if _VOSK_MODEL is None:
+                    print("[识别] 首次加载模型…")
+                    t0 = time.time()
+                    _VOSK_MODEL = vosk.Model(model_dir)
+                    print("[识别] 模型加载完成（%.1fs）" % (time.time() - t0))
         with wave.open(wav, "rb") as wf:
             rec = vosk.KaldiRecognizer(_VOSK_MODEL, wf.getframerate())
             parts = []
