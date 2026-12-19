@@ -152,7 +152,7 @@ python src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --
 ```bash
 arecord -l                                          # 查麦克风 card 号
 export GUARDIAN_MIC_DEV=plughw:2,0                  # 不指定会录到空文件且不报错
-export GUARDIAN_VOSK_MODEL=/path/to/vosk-model-small-cn-0.15
+export GUARDIAN_VOSK_MODEL=/path/to/vosk-model-small-cn-0.22
 export DEEPSEEK_API_KEY=...                         # 只放环境变量，不进仓库
 ```
 
