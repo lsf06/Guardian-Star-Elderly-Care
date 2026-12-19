@@ -616,7 +616,7 @@ def record_once(seconds=5, stop_event=None):
     # 麦克风设备名。~/.asoundrc 把默认输出指到 USB 音箱后，arecord 用 "default"
     # 会去打那张只能播的卡，录不到声音。所以允许显式指定：
     #   export GUARDIAN_MIC_DEV=plughw:2,0     （arecord -l 里查到的麦克风卡号）
-    cmd = ["arecord", "-q", "-d", str(seconds), "-f", "S16_LE",
+    cmd = ["arecord", "-q", "-d", str(int(round(seconds))), "-f", "S16_LE",
            "-r", "16000", "-c", "1"]
     dev = os.environ.get("GUARDIAN_MIC_DEV", "").strip()
     if dev:
