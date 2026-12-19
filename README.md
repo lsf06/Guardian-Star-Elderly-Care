@@ -158,6 +158,8 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 
 没装 `vosk` 会自动退回 `--chat-mode text`（键盘输入），不影响守护。现有代码 `--chat-mode` 默认 `off`；音频播放已加锁且 SOS 可打断普通播报（软件测试通过；9 条语音与 USB 音箱已真机播放，SOS 打断普通播报的真机场景仍待测）。其余缺口见 [docs/工程风险与整改清单.md](docs/工程风险与整改清单.md)。
 
+> **陪聊扩展逐步配置**（USB 麦克风→arecord→Vosk→DeepSeek→edge-tts→systemd，含命令/验收/边界）：见 [docs/陪聊扩展配置.md](docs/陪聊扩展配置.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/YTAed8or0oFioZxmsWjcEbFdnwb ）。当前未在树莓派配置/实测。
+
 ## 现状
 
 | 部分 | 状态 | 说明 |
