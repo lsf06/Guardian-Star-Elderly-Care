@@ -80,6 +80,11 @@ def _interrupt_current():
             pass
 
 
+def stop_speaking():
+    """停止当前正在播放的音频（陪聊结束/安全事件抢占时使用）。"""
+    _interrupt_current()
+
+
 def _run_player(cmd, interrupt=False, timeout=20):
     if interrupt:
         _interrupt_current()

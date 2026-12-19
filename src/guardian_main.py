@@ -27,6 +27,7 @@ import voice                               # noqa: E402
 # 而老人按下按键的那一刻，恰恰可能正是他需要被守护的时刻。
 _chat_busy = {"flag": False}
 _chat_lock = threading.Lock()
+_chat_stop = threading.Event()
 
 
 def open_serial(port, baud, quiet=False):
@@ -113,6 +114,8 @@ def main():
                     help="无人认领事件每隔多少秒在本地再次语音提示（默认 600 秒）")
     ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="off",
                     help="第一代最小原型默认关闭陪聊（P2 可选）")
+    ap.add_argument("--chat-idle-timeout", type=float, default=15.0,
+                    help="连续语音陪聊时，连续多少秒没识别到有效说话就自动结束（默认 15 秒）")
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
     ap.add_argument("--demo-radar", action="store_true",
                     help="演示模式：不读真实雷达串口，用 data/demo_radar.txt 控制（1=看到人，0=看不到人）；仅用于展示流程，非真实雷达")
@@ -314,6 +317,12 @@ def main():
 
         hit = pressed["flag"]
         pressed["flag"] = False
+        safety_waiting = (g.episode in ("asking", "escalated") or g.checkin_due)
+        if hit and _chat_busy["flag"] and not safety_waiting:
+            _chat_stop.set()
+            voice.stop_speaking()
+            print("[聊天] 绿键结束对话")
+            hit = False
 
         lt = time.localtime(now)
         now_tod = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec
@@ -323,6 +332,14 @@ def main():
                           now_tod=now_tod)
         if g.armed and not was_armed and last_state != 0:
             print("[雷达] 看到人，守护已就绪")
+
+        # 安全事件优先：若正在陪聊，立即结束对话并打断陪聊播报
+        if _chat_busy["flag"] and any(
+                k in ("ask", "ask_again", "checkin", "escalate", "fault")
+                for k, _ in events):
+            _chat_stop.set()
+            voice.stop_speaking()
+            print("[聊天] 安全事件优先，结束对话")
 
         # 红键 SOS 已由 sos-worker 独立线程处理（见 SosService），不在这里等待/创建
         for kind, text in events:
@@ -519,25 +536,57 @@ def spawn_chat(args):
     问候与升级全部失效。而老人按下按键的那一刻，
     恰恰是他最可能需要被守护的时刻。
     """
+    if args.chat_mode == "off":
+        return
     if _chat_busy["flag"]:
         print("[聊天] 上一轮还没结束")
         return
+    _chat_stop.clear()
     _chat_busy["flag"] = True
     threading.Thread(target=_chat_worker, args=(args,), daemon=True).start()
 
 
 def _chat_worker(args):
+    """语音模式：一次按键进入连续多轮对话，直到再按绿键/静音超时/安全事件抢占。"""
     try:
         with _chat_lock:
-            do_chat(args)
+            if args.chat_mode == "text":
+                do_chat(args)
+                return
+            if args.chat_mode != "voice":
+                return
+            timeout = max(5.0, float(getattr(args, "chat_idle_timeout", 15.0)))
+            print("[聊天] 连续对话开始：直接说话；再按绿键结束，静音 %.0f 秒自动结束" % timeout)
+            silent = 0.0
+            chunk = 5.0
+            while not _chat_stop.is_set():
+                q = record_once(seconds=chunk, stop_event=_chat_stop)
+                if _chat_stop.is_set():
+                    break
+                if not q:
+                    silent += chunk
+                    if silent >= timeout:
+                        print("[聊天] 一段时间没说话，自动结束对话")
+                        break
+                    continue
+                silent = 0.0
+                ans = voice.chat(q)
+                if _chat_stop.is_set():
+                    break
+                voice.speak(ans)
+                if _chat_stop.is_set():
+                    break
+                print("[聊天] 继续说，或再按绿键结束")
+            print("[聊天] 对话结束")
     except Exception as e:
         print("[聊天] 异常：%s" % e)
     finally:
         _chat_busy["flag"] = False
+        _chat_stop.clear()
 
 
 def do_chat(args):
-    """陪聊。失败绝不影响守护。"""
+    """文本模式陪聊（一次一问）。失败绝不影响守护。"""
     if args.chat_mode == "off":
         return
     if args.chat_mode == "text":
@@ -555,11 +604,13 @@ def do_chat(args):
     voice.speak(ans)
 
 
-def record_once(seconds=5):
-    """录一段并识别。离线识别需要可选依赖，没装就明确告诉用户，不要假装能用。"""
+def record_once(seconds=5, stop_event=None):
+    """录一段并识别。支持 stop_event 提前结束（绿键结束对话/安全事件抢占）。"""
     import subprocess
     import tempfile
 
+    if stop_event is not None and stop_event.is_set():
+        return ""
     wav = os.path.join(tempfile.gettempdir(), "guardian_stt.wav")
 
     # 麦克风设备名。~/.asoundrc 把默认输出指到 USB 音箱后，arecord 用 "default"
@@ -572,11 +623,43 @@ def record_once(seconds=5):
         cmd += ["-D", dev]
     cmd.append(wav)
     try:
-        subprocess.run(cmd, check=True, timeout=seconds + 5)
+        proc = subprocess.Popen(cmd)
     except Exception as e:
         print("[录音失败] %s（确认已接 USB 麦克风，且安装 alsa-utils）" % e)
         print("      若 ~/.asoundrc 已把默认设备指到音箱，需另设麦克风：")
         print("      arecord -l 查到卡号后 export GUARDIAN_MIC_DEV=plughw:<卡号>,0")
+        return ""
+    deadline = time.time() + seconds + 5
+    try:
+        while True:
+            rc = proc.poll()
+            if rc is not None:
+                break
+            if stop_event is not None and stop_event.is_set():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1)
+                except Exception:
+                    proc.kill()
+                return ""
+            if time.time() > deadline:
+                proc.kill()
+                try:
+                    proc.wait(timeout=1)
+                except Exception:
+                    pass
+                print("[录音失败] arecord 超时（%.0f 秒）" % (seconds + 5))
+                return ""
+            time.sleep(0.1)
+    except Exception as e:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        print("[录音失败] %s" % e)
+        return ""
+    if rc != 0:
+        print("[录音失败] arecord 退出码 %s（检查麦克风/设备号）" % rc)
         return ""
 
     # vosk 与 sherpa-onnx 二选一，装了哪个都能往下走。
@@ -615,11 +698,11 @@ def _sherpa_transcribe(wav):
         print("[提示] 未安装 vosk。pip install vosk --break-system-packages")
         return ""
 
-    model_dir = os.environ.get("GUARDIAN_VOSK_MODEL", "vosk-model-small-cn-0.15")
+    model_dir = os.environ.get("GUARDIAN_VOSK_MODEL", "vosk-model-small-cn-0.22")
     if not os.path.isdir(model_dir):
         print("[提示] 找不到 Vosk 模型目录：%s" % model_dir)
-        print("       wget https://alphacephei.com/vosk/models/vosk-model-small-cn-0.15.zip")
-        print("       unzip vosk-model-small-cn-0.15.zip")
+        print("       wget https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip")
+        print("       unzip vosk-model-small-cn-0.22.zip")
         return ""
 
     try:

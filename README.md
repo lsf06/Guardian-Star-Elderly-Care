@@ -147,7 +147,7 @@ python src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --
 
 > v0.4 第一版不接麦克风、不装 Vosk/DeepSeek/edge TTS；以下为可选扩展（P2），仅在课程大模型演示时启用。
 
-没有安全事件时，按绿键唤醒陪聊：`arecord` 录 5 秒 → Vosk 离线识别 → DeepSeek `deepseek-chat` 生成回复 → edge-tts 播放。三条规则：问候/升级状态下的按键一律判消解；安全播报只用本地 WAV，绝不回退联网 TTS；**语音识别和大模型永不参与安全判定**。识别错了最多聊得不好，不会漏救。
+没有安全事件时，按一次绿键进入**连续对话**：`arecord` 录 5 秒 → Vosk 离线识别 → DeepSeek `deepseek-chat` 生成回复 → edge-tts 播放；回答完自动继续听下一句（不用每句按键），再按绿键结束，静音 15 秒（`--chat-idle-timeout`）自动结束，安全事件会抢占结束对话。三条规则：问候/升级状态下的按键一律判消解（不会进陪聊）；安全播报只用本地 WAV，绝不回退联网 TTS；**语音识别和大模型永不参与安全判定**。识别错了最多聊得不好，不会漏救。
 
 ```bash
 arecord -l                                          # 查麦克风 card 号
