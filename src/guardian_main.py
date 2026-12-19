@@ -116,6 +116,12 @@ def main():
                     help="第一代最小原型默认关闭陪聊（P2 可选）")
     ap.add_argument("--chat-idle-timeout", type=float, default=15.0,
                     help="连续语音陪聊时，连续多少秒没识别到有效说话就自动结束（默认 15 秒）")
+    ap.add_argument("--chat-silence", type=float, default=1.8,
+                    help="连续语音陪聊：说完后静音多少秒算一句结束（默认 1.8 秒）")
+    ap.add_argument("--chat-max-talk", type=float, default=20.0,
+                    help="连续语音陪聊：单句最长录音秒数（默认 20 秒）")
+    ap.add_argument("--chat-vad-rms", type=float, default=100.0,
+                    help="连续语音陪聊：判定有人在说话的音量阈值 RMS（默认 100，可按麦克风调）")
     ap.add_argument("--no-gpio", action="store_true", help="无 GPIO 时只跑雷达")
     ap.add_argument("--demo-radar", action="store_true",
                     help="演示模式：不读真实雷达串口，用 data/demo_radar.txt 控制（1=看到人，0=看不到人）；仅用于展示流程，非真实雷达")
@@ -566,20 +572,18 @@ def _chat_worker(args):
             if args.chat_mode != "voice":
                 return
             timeout = max(5.0, float(getattr(args, "chat_idle_timeout", 15.0)))
-            print("[聊天] 连续对话开始：直接说话；再按绿键结束，静音 %.0f 秒自动结束" % timeout)
-            silent = 0.0
-            chunk = 5.0
+            silence = max(0.3, float(getattr(args, "chat_silence", 1.8)))
+            print("[聊天] 连续对话开始：直接说话，说完停顿 %.1f 秒自动识别；再按绿键结束，静音 %.0f 秒自动结束" % (silence, timeout))
             while not _chat_stop.is_set():
-                q = record_once(seconds=chunk, stop_event=_chat_stop)
+                q = record_utterance(args, _chat_stop)
                 if _chat_stop.is_set():
                     break
+                if q is None:
+                    print("[聊天] 一段时间没说话，自动结束对话")
+                    break
                 if not q:
-                    silent += chunk
-                    if silent >= timeout:
-                        print("[聊天] 一段时间没说话，自动结束对话")
-                        break
+                    print("[聊天] 没听清，请再说一遍")
                     continue
-                silent = 0.0
                 ans = voice.chat(q)
                 if _chat_stop.is_set():
                     break
@@ -605,7 +609,7 @@ def do_chat(args):
         except (EOFError, KeyboardInterrupt):
             return
     else:
-        q = record_once()
+        q = record_utterance(args, None)
         if not q:
             return
     if not q:
@@ -614,62 +618,126 @@ def do_chat(args):
     voice.speak(ans)
 
 
-def record_once(seconds=5, stop_event=None):
-    """录一段并识别。支持 stop_event 提前结束（绿键结束对话/安全事件抢占）。"""
+def record_utterance(args, stop_event=None):
+    """连续语音陪聊：边听边说，说完停顿约 chat_silence 秒后自动断句并识别。
+
+    不再固定录 5 秒（会把没说完的话截断）；改为持续从 arecord 读 PCM：
+    - 检测到声音（RMS >= --chat-vad-rms）后开始缓存；
+    - 连续静音 >= --chat-silence 秒视为一句说完；
+    - 单句最长 --chat-max-talk 秒强制结束；
+    - 一直没人说话超过 --chat-idle-timeout 秒返回 None（自动结束对话）；
+    - stop_event（绿键结束/安全事件/SOS）立即终止录音。
+    """
+    import array
+    import math
     import subprocess
     import tempfile
+    import wave
 
     if stop_event is not None and stop_event.is_set():
-        return ""
+        return None
     wav = os.path.join(tempfile.gettempdir(), "guardian_stt.wav")
 
-    # 麦克风设备名。~/.asoundrc 把默认输出指到 USB 音箱后，arecord 用 "default"
-    # 会去打那张只能播的卡，录不到声音。所以允许显式指定：
-    #   export GUARDIAN_MIC_DEV=plughw:2,0     （arecord -l 里查到的麦克风卡号）
-    cmd = ["arecord", "-q", "-d", str(int(round(seconds))), "-f", "S16_LE",
-           "-r", "16000", "-c", "1"]
+    # 麦克风设备名（~/.asoundrc 默认输出指向音箱，arecord 必须显式指定麦克风卡）
+    cmd = ["arecord", "-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1"]
     dev = os.environ.get("GUARDIAN_MIC_DEV", "").strip()
     if dev:
         cmd += ["-D", dev]
-    cmd.append(wav)
     try:
-        proc = subprocess.Popen(cmd)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except Exception as e:
         print("[录音失败] %s（确认已接 USB 麦克风，且安装 alsa-utils）" % e)
         print("      若 ~/.asoundrc 已把默认设备指到音箱，需另设麦克风：")
         print("      arecord -l 查到卡号后 export GUARDIAN_MIC_DEV=plughw:<卡号>,0")
-        return ""
-    deadline = time.time() + seconds + 5
+        return None
+
+    chunk_bytes = 3200          # 0.1 秒：16000Hz * 2 字节
+    silence_s = max(0.3, float(getattr(args, "chat_silence", 1.8)))
+    max_talk_s = max(3.0, float(getattr(args, "chat_max_talk", 20.0)))
+    wait_s = max(3.0, float(getattr(args, "chat_idle_timeout", 15.0)))
+    vad_rms = max(1.0, float(getattr(args, "chat_vad_rms", 100.0)))
+
+    buf = []
+    pre = []
+    speech_started = False
+    t_start = time.time()
+    t_voice_start = None
+    last_voice = t_start
     try:
         while True:
-            rc = proc.poll()
-            if rc is not None:
-                break
             if stop_event is not None and stop_event.is_set():
-                proc.terminate()
-                try:
-                    proc.wait(timeout=1)
-                except Exception:
-                    proc.kill()
-                return ""
-            if time.time() > deadline:
-                proc.kill()
-                try:
-                    proc.wait(timeout=1)
-                except Exception:
-                    pass
-                print("[录音失败] arecord 超时（%.0f 秒）" % (seconds + 5))
-                return ""
-            time.sleep(0.1)
+                break
+            chunk = proc.stdout.read(chunk_bytes)
+            if not chunk:
+                break
+            arr = array.array("h")
+            try:
+                arr.frombytes(chunk[: len(chunk) // 2 * 2])
+            except Exception:
+                arr = array.array("h")
+            if len(arr):
+                rms = math.sqrt(sum(float(x) * x for x in arr) / len(arr))
+            else:
+                rms = 0.0
+            now = time.time()
+            if rms >= vad_rms:
+                if not speech_started:
+                    speech_started = True
+                    t_voice_start = now
+                    print("[聊天] 听到你在说，说完停顿 %.1f 秒就识别…" % silence_s)
+                    buf.extend(pre)
+                    buf.append(chunk)
+                    pre = []
+                else:
+                    buf.append(chunk)
+                last_voice = now
+            elif speech_started:
+                buf.append(chunk)
+            else:
+                pre.append(chunk)
+                if len(pre) > 3:       # 保留最多 0.3 秒前置，防止吞字
+                    pre.pop(0)
+            if speech_started:
+                if now - last_voice >= silence_s:
+                    break
+                if t_voice_start is not None and now - t_voice_start >= max_talk_s:
+                    break
+            elif now - t_start >= wait_s:
+                break
     except Exception as e:
+        print("[录音失败] %s" % e)
         try:
             proc.kill()
         except Exception:
             pass
-        print("[录音失败] %s" % e)
+        return None
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=1)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    if stop_event is not None and stop_event.is_set():
+        return None
+    if not speech_started:
+        rc = proc.returncode
+        if rc is not None and rc > 0:
+            print("[录音失败] arecord 退出码 %s（检查麦克风/设备号/是否被占用）" % rc)
+        return None
+    if not buf:
         return ""
-    if rc != 0:
-        print("[录音失败] arecord 退出码 %s（检查麦克风/设备号）" % rc)
+
+    try:
+        with wave.open(wav, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(16000)
+            wf.writeframes(b"".join(buf))
+    except Exception as e:
+        print("[录音失败] 写 WAV 异常：%s" % e)
         return ""
 
     # vosk 与 sherpa-onnx 二选一，装了哪个都能往下走。
@@ -686,7 +754,6 @@ def record_once(seconds=5, stop_event=None):
             print("       当前可用 --chat-mode text 先用键盘验证链路。")
             return ""
     return _sherpa_transcribe(wav)
-
 
 _VOSK_MODEL = None
 
