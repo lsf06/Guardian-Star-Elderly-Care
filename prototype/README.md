@@ -1,13 +1,14 @@
-# 守护星 H1 · 期末样机资料包
+# 守护星 H1 / H2-F · 期末样机资料包
 
-> 状态：**外观手板文件已备，尚未打印。** 这是外观版，不含电子件。
-> 当前功能真机仍是两个 Ø60 按键；H1 外观目标才是 60 mm 确认键 + 22 mm SOS 键。做功能版时先把红键换到 22 mm，并重新测试高度和手感，不要直接把外观件当功能件装。
+> 状态：**H1 外观手板 / H2-F 结构提案文件已备，均尚未打印。** H1 是外观版，不含电子件；H2-F 是功能整合提案，未打印、未功能验证。
+> 当前功能真机仍是两个 Ø60 按键；H1 / H2-F 的目标才是 60 mm 确认键 + 22 mm SOS 键。做功能版时先把红键换到 22 mm，并重新测试高度和手感，不要直接把外观件当功能件装。
 
 ## 里面有什么
 
 | 文件 | 用途 |
 |---|---|
-| [`poster/guardianstar-poster-80x160.pdf`](poster/guardianstar-poster-80x160.pdf) | 80 × 160 cm 墙报，可直接送印；同目录有 1200 px 预览 JPG |
+| [`poster/guardianstar_poster_800x2000_CMYK.pdf`](poster/guardianstar_poster_800x2000_CMYK.pdf) | 800 × 2000 mm 墙报，CMYK、300 dpi 嵌入图，可直接送印；同目录有 PNG 预览；旧的 80×160 cm 版已过时 |
+| [`h2f/README.md`](h2f/README.md) | H2-F 功能整合结构提案：H1 外观基线 + 内部安装 / 壁挂；含仓库事实表、设计假设与文件清单 |
 | [`h1/GS-H1_01_top-shell.stl`](h1/GS-H1_01_top-shell.stl) 等 6 个 STL | 3D 打印件：顶壳、底壳、金色腰线、确认键、SOS 键、雷达窗 |
 | [`h1/GS-H1_00_display-assembly.stl`](h1/GS-H1_00_display-assembly.stl) | 装配位置参考，不建议整体打印 |
 | [`h1/GS-H1_display-parts.3mf`](h1/GS-H1_display-parts.3mf) | 6 个零件分件 3MF，带装配坐标 |
@@ -17,8 +18,12 @@
 | [`h1/GS-H1_BOM.pdf`](h1/GS-H1_BOM.pdf) | BOM 的 PDF 预览版 |
 | [`h1/GS-H1_internal-layout.svg`](h1/GS-H1_internal-layout.svg) | 内部预排布示意（概念，非结构签字图） |
 | [`h1/GS-H1_dimensions.json`](h1/GS-H1_dimensions.json) | 关键尺寸与材料元数据 |
-| [`factory/guardianstar-H1-factory-brief.pdf`](factory/guardianstar-H1-factory-brief.pdf) | 8 页工厂打样与对接资料 |
-| [`factory/guardianstar-H1-1000-budget.xlsx`](factory/guardianstar-H1-1000-budget.xlsx) | 1000 元预算、询价对比、资料清单、打样时间表 |
+| [`h2f/`](h2f/) | H2-F 功能整合提案：7 个分离零件 STEP/STL、内部布局 PDF/PNG、2D 尺寸图、manifest、仓库→模型映射表；**未打印、未功能验证** |
+| [`factory/guardianstar-H1-factory-brief.pdf`](factory/guardianstar-H1-factory-brief.pdf) | 8 页工厂打样与对接资料（H1） |
+| [`factory/guardianstar-H1-1000-budget.xlsx`](factory/guardianstar-H1-1000-budget.xlsx) | 1000 元预算、询价对比、资料清单、打样时间表（H1） |
+| [`factory/guardianstar-factory-handoff-2026-12-20.pdf`](factory/guardianstar-factory-handoff-2026-12-20.pdf) | H2-F 一页工厂交底单：文件、材料/颜色、7 个零件、边界、成本口径、5 步流程 |
+| [`factory/guardianstar-h2f-budget-2026-12-20.xlsx`](factory/guardianstar-h2f-budget-2026-12-20.xlsx) | H2-F 打样与物料预算；金额为估算，以实际询价为准 |
+| [`factory/README.md`](factory/README.md) | H2-F 交底说明与报价前确认清单 |
 
 ## 关键尺寸
 
@@ -45,8 +50,9 @@
 
 ## 证据边界
 
-- 2026-12-17：红键 SOS 真机全链路通过（红键 → 本地事件 → WxPusher → 家属端四步处理）。80 项自动化测试通过。
-- 真机已完成：树莓派 5、LD2410C 串口、门磁、红/绿键、9 条 MeloTTS 语音、USB 音箱、WxPusher、整机首跑、家属端页面、场景① SOS 闭环；场景② T02-1/T02-3；场景③ 两次“未回应”点名。
-- 仍待跑：场景② T02-4 干净复测；场景③“正常回应”；雷达静默 / 门磁否决 / 断流；systemd 开机自启；采集日。
-- 外壳文件 ≠ 实物已打；推送成功 ≠ 家属已确认。
-- 页面中的场景、人体与产品视觉为 AI 生成示意图，带水印，不是实物照片。
+- 2026-12-17：红键 SOS 真机全链路通过（红键 → 本地事件 → 家属端响应闭环）。**82 项自动化测试通过**。
+- 三项核心验收场景通过：① 红键 SOS 闭环；② 断网 / 重启补发 T02-1~4；③ 定时主动确认“正常回应 + 未回应”。
+- 2026-12-18：systemd 开机自启真机通过；采集日完成（7 个完整会话，sit 134.5 min；T=90 静坐误问候 21.4/24h，P1 不启用）。
+- 2026-12-19：4.4 真实模式 A/B/C（雷达静默 / 门磁否决 / 离家）与 4.5 断流均通过；P1 辅助验证但本代不启用。
+- 外壳文件 ≠ 实物已打；推送成功 ≠ 家属已确认；H2-F 未打印、未功能验证。
+- 新网站不再使用 AI 生成图作为主视觉，改用 H2-F 结构提案渲染与内部图；旧 AI 图仅作历史设计资料。

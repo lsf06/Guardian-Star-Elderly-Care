@@ -1,0 +1,95 @@
+{
+  "name": "Guardian Star H2-F functional-integration concept",
+  "revision": "2.0",
+  "date": "2026-12-20",
+  "units": "mm",
+  "baseline": "repository prototype/h1 (H1 appearance handboard, revision 0.1)",
+  "status": "design proposal; not printed, not functionally tested; not the current functional rig",
+  "status_note": "Current functional rig: two Ø60 buttons in ABS 150x100x70 enclosure. H1/H2-F target: 60 mm confirm + 22 mm SOS; 22 mm red key replacement still required.",
+  "parts": [
+    {
+      "name": "GS-H2F_01_top-shell_v2",
+      "step": "GS-H2F_01_top-shell_v2.step",
+      "stl": "GS-H2F_01_top-shell_v2.stl",
+      "volume_cm3": 85.63,
+      "bbox_mm": [
+        180.0,
+        180.0,
+        27.0
+      ],
+      "valid": true
+    },
+    {
+      "name": "GS-H2F_02_bottom-shell_v2",
+      "step": "GS-H2F_02_bottom-shell_v2.step",
+      "stl": "GS-H2F_02_bottom-shell_v2.stl",
+      "volume_cm3": 103.77,
+      "bbox_mm": [
+        180.0,
+        180.0,
+        31.5
+      ],
+      "valid": true
+    },
+    {
+      "name": "GS-H2F_03_trim-ring_v2",
+      "step": "GS-H2F_03_trim-ring_v2.step",
+      "stl": "GS-H2F_03_trim-ring_v2.stl",
+      "volume_cm3": 5.85,
+      "bbox_mm": [
+        180.8,
+        180.8,
+        2.4
+      ],
+      "valid": true
+    },
+    {
+      "name": "GS-H2F_04_confirm-key-green_v2",
+      "step": "GS-H2F_04_confirm-key-green_v2.step",
+      "stl": "GS-H2F_04_confirm-key-green_v2.stl",
+      "volume_cm3": 8.31,
+      "bbox_mm": [
+        60.0,
+        60.0,
+        3.15
+      ],
+      "valid": true
+    },
+    {
+      "name": "GS-H2F_05_sos-key-red_v2",
+      "step": "GS-H2F_05_sos-key-red_v2.step",
+      "stl": "GS-H2F_05_sos-key-red_v2.stl",
+      "volume_cm3": 1.07,
+      "bbox_mm": [
+        22.0,
+        22.0,
+        3.1
+      ],
+      "valid": true
+    },
+    {
+      "name": "GS-H2F_06_radar-window_v2",
+      "step": "GS-H2F_06_radar-window_v2.step",
+      "stl": "GS-H2F_06_radar-window_v2.stl",
+      "volume_cm3": 0.77,
+      "bbox_mm": [
+        5.6,
+        54.0,
+        10.0
+      ],
+      "valid": true
+    },
+    {
+      "name": "GS-H2F_07_wall-mount_v2",
+      "step": "GS-H2F_07_wall-mount_v2.step",
+      "stl": "GS-H2F_07_wall-mount_v2.stl",
+      "volume_cm3": 32.41,
+      "bbox_mm": [
+        150.0,
+        150.0,
+        18.0
+      ],
+      "valid": true
+    }
+  ]
+}
