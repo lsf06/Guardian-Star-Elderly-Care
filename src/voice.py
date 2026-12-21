@@ -85,6 +85,23 @@ def stop_speaking():
     _interrupt_current()
 
 
+def _player_env(base=None):
+    """播放器子进程环境：HOME 固定为当前用户家目录。
+
+    systemd 服务若未设置 HOME，aplay 找不到 ~/.asoundrc，会退回默认声卡
+    （Pi 上默认是 HDMI）并“静默成功”——音箱不响也没有报错。
+    """
+    env = dict(os.environ if base is None else base)
+    try:
+        import pwd
+        home = pwd.getpwuid(os.getuid()).pw_dir
+    except Exception:
+        home = os.path.expanduser("~")
+    if home:
+        env["HOME"] = home
+    return env
+
+
 def _run_player(cmd, interrupt=False, timeout=20):
     if interrupt:
         _interrupt_current()
@@ -92,7 +109,8 @@ def _run_player(cmd, interrupt=False, timeout=20):
         if interrupt:
             _interrupt_current()
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL)
+                                stderr=subprocess.DEVNULL,
+                                env=_player_env())
         state = {"proc": proc, "interrupted": False}
         with _PLAY_STATE_LOCK:
             _CURRENT["state"] = state

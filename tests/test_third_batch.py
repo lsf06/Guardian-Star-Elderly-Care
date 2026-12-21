@@ -530,6 +530,20 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(data["events"][0]["stages"]["hop_event"]["notified"], False)
 
 
+class VoicePlayerEnvTest(unittest.TestCase):
+    def test_player_env_sets_real_home(self):
+        env = voice._player_env({"HOME": "", "PATH": "/usr/bin"})
+        self.assertTrue(env.get("HOME"))
+        self.assertEqual(env.get("PATH"), "/usr/bin")
+
+    def test_systemd_units_unbuffered_and_home(self):
+        for name in ("guardian.service", "family-center.service"):
+            with open(os.path.join(ROOT, "deploy", name), encoding="utf-8") as f:
+                s = f.read()
+            self.assertIn("PYTHONUNBUFFERED=1", s)
+            self.assertIn("HOME=/home/lsf", s)
+
+
 class SoakTest(unittest.TestCase):
     def test_short_soak_passes(self):
         soak = _load_tool("soak_test")
