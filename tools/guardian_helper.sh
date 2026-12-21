@@ -29,11 +29,10 @@ start_family() {
   line
   echo "树莓派 IP：$(hostname -I | awk '{print $1}')"
   echo "同一局域网页面：http://$(hostname -I | awk '{print $1}'):8080/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
-  if command -v tailscale >/dev/null 2>&1 && tailscale ip -4 >/dev/null 2>&1; then
-    echo "Tailscale 外网页面：http://$(tailscale ip -4 | head -1):8080/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置）}"
-    echo "  （手机需安装 Tailscale 并登录同一账号；是否真正外网可用需实测）"
+  if [ -n "${GUARDIAN_PUBLIC_URL:-}" ]; then
+    echo "外网页面（国内穿透）：${GUARDIAN_PUBLIC_URL%/}/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
   else
-    echo "外网访问：未检测到 Tailscale（可用菜单 9 查看/安装指引）"
+    echo "外网访问：国内穿透未配置（菜单 9 查看 cpolar 等步骤）"
   fi
   echo "将启动家属端（窗口保持开着；Ctrl+C 停止）"
   exec python3 src/family_center.py --host 0.0.0.0 --port 8080
@@ -80,28 +79,28 @@ block443() {
   echo "补发后再重启一次整机，同一事件不应重复推送（已送达的不会再次发送）。"
 }
 
-tailscale_helper() {
+tunnel_helper() {
   line
   echo "外网访问：老人与家属不在同一局域网时，家属处理网页怎么打开"
-  echo "说明：微信推送（WxPusher）本身走公网，异地能收到提醒；只有 8080 处理网页默认仅局域网。"
-  echo "推荐方案：Tailscale 私有组网（代码无需改动，需注册账号并在树莓派+手机登录）"
-  if command -v tailscale >/dev/null 2>&1; then
-    echo "已检测到 tailscale："
-    tailscale ip -4 2>/dev/null || true
-    tailscale status 2>/dev/null | head -5 || true
-    echo "把上面 100.x 地址替换到页面地址："
-    echo "  http://<上面显示的 100.x.x.x>:8080/?token=<你的GUARDIAN_FAMILY_TOKEN>"
-    echo "手机安装 Tailscale 并登录同一账号后（关掉手机 Wi-Fi 用移动数据）打开测试。"
-  else
-    echo "未检测到 tailscale。安装步骤（树莓派终端逐条执行）："
-    echo "  curl -fsSL https://tailscale.com/install.sh | sh"
-    echo "  sudo tailscale up"
-    echo "  （按屏幕提示在浏览器登录，或复制它给出的登录链接到手机/电脑打开）"
-    echo "手机应用商店安装 Tailscale，登录同一个账号；"
-    echo "然后打开 http://<树莓派 tailscale ip -4 显示的 100.x 地址>:8080/?token=<你的token>"
-  fi
-  echo "安全底线：门口令牌必须保留（GUARDIAN_FAMILY_TOKEN）；不要把 8080 端口直接映射到公网。"
-  echo "状态：方案与命令已准备，是否通过以你在树莓派 + 手机外网实测结果为准（未实测前不要写“已验证”）。"
+  echo "说明：微信推送（WxPusher）本身走公网，异地能收到提醒；要打通的是 8080 处理网页。"
+  echo "推荐：国内内网穿透（先 cpolar 或樱花 frp 免费档演示；稳定/固定地址再花生壳或轻量云+frp）。"
+  echo "Tailscale 国内实测不可用，已不作为方案。核心代码不用改：family_center 已监听 0.0.0.0:8080 并校验 token。"
+  echo ""
+  echo "cpolar 快速步骤（本菜单只打印指引，注册/实名/登录需你在浏览器完成）："
+  echo "  1) 浏览器打开 https://dashboard.cpolar.com 注册登录，在「验证」页复制 authtoken"
+  echo "  2) 树莓派安装：curl -L https://www.cpolar.com/static/downloads/install-release-cpolar.sh | sudo bash"
+  echo "  3) 认证：cpolar authtoken 你的authtoken（提示没权限就在前面加 sudo）"
+  echo "  4) 新开一个窗口开临时隧道（Ctrl+C 停止）：cpolar http 8080"
+  echo "     终端会显示 https://xxxx.cpolar.cn 之类地址（免费档地址会变化）"
+  echo "  5) 手机关 Wi-Fi 用移动数据打开：https://显示的地址/?token=你的GUARDIAN_FAMILY_TOKEN"
+  echo "     然后走一次 ①我已收到 → ②联系老人 或 ③前往 → ④关闭"
+  echo "  6) 树莓派核对：python3 tools/event_timeline.py --limit 3；错 token 应返回 401"
+  echo "  后台常驻（可选）：先在 cpolar 后台删掉默认样例 ssh(22) 隧道，再 sudo systemctl enable --now cpolar，"
+  echo "  在后台「状态」页看公网地址；~/guardian.env 可加 GUARDIAN_PUBLIC_URL=https://该地址 便于本菜单显示。"
+  echo "  备选（同样需注册）：樱花 frp / natapp / 花生壳 / frp+国内轻量云（详见 docs/从零到一实现步骤.md 4.8）。"
+  echo "安全底线：先轮换暴露过的 GUARDIAN_FAMILY_TOKEN；不要把 8080 明文做路由器端口映射；"
+  echo "  令牌只放 ~/guardian.env，不发群/不截图/不进文档。"
+  echo "状态：指引已写入文档，尚未实测；以树莓派 + 手机移动数据实测结果为准（未实测前不写“已验证”）。"
 }
 
 check_rules() {
@@ -161,10 +160,15 @@ else:
     for row in con.execute("select event_id,event_type,event_status,notification_status,created_at,notified_at,acknowledged_by,acknowledged_at,contacted_at,enroute_at,closed_by,closed_at from events order by created_ts desc limit 5"):
         print(" ", row)
 PY
-  if command -v tailscale >/dev/null 2>&1; then
-    echo "Tailscale 地址：$(tailscale ip -4 2>/dev/null | head -1 || echo 未登录)"
+  if command -v cpolar >/dev/null 2>&1; then
+    echo "cpolar：已安装（$(cpolar version 2>/dev/null | head -1)）；cpolar 服务：$(systemctl is-active cpolar 2>/dev/null || true)"
   else
-    echo "Tailscale：未安装（菜单 9 查看外网访问指引）"
+    echo "cpolar：未安装（菜单 9 查看国内穿透步骤）"
+  fi
+  if [ -n "${GUARDIAN_PUBLIC_URL:-}" ]; then
+    echo "外网入口（GUARDIAN_PUBLIC_URL）：${GUARDIAN_PUBLIC_URL}"
+  else
+    echo "外网入口：未配置（可选：~/guardian.env 加 GUARDIAN_PUBLIC_URL=https://你的隧道地址）"
   fi
 }
 
@@ -179,7 +183,7 @@ while true; do
   echo "  6) 安装并启用 systemd 开机自启 + 运行 verify_autostart.sh"
   echo "  7) 采集日：依次运行 empty/sit/moving/lie/exit/occlusion + sweep"
   echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件各阶段时间）"
-  echo "  9) 外网访问（Tailscale）状态与安装指引"
+  echo "  9) 外网访问（国内穿透 cpolar/樱花 frp 等）步骤指引"
   echo "  0) 退出"
   read -r -p "输入编号后回车: " choice
   case "${choice:-}" in
@@ -191,7 +195,7 @@ while true; do
     6) autostart ;;
     7) capture_all ;;
     8) show_status ;;
-    9) tailscale_helper ;;
+    9) tunnel_helper ;;
     0|q|Q) exit 0 ;;
     *) echo "无效编号：${choice:-}" ;;
   esac
