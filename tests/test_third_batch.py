@@ -291,6 +291,7 @@ class UnclaimedReminderTest(unittest.TestCase):
         self.assertIn(eid, reminders.reminder_text(ev))
 
         self.em.acknowledge(eid, by="主联系人", ts=2600.0)
+        self.em.start_contact(eid, ts=2600.5)
         self.em.close_event(eid, "联系老人", ts=2601.0)
         self.assertEqual(rem.due_events(now=3000.0), [])
         self.assertEqual(rem._last, {})
@@ -425,6 +426,39 @@ class MetricsTest(unittest.TestCase):
         self.assertIn("关闭率", txt)
         self.assertIn("无人认领率", txt)
         self.assertIn("通知", txt)
+        self.assertEqual(rt["handled_to_close"]["mean"], 18.0)
+
+    def test_funnel_separates_three_stages_and_system_close(self):
+        em = event_manager.EventManager(self.db)
+        # 只创建+平台受理：不算家属已确认/已响应/已关闭
+        ev1 = em.create_event("sos", ts=1000.0)
+        em.mark_notify_result(ev1["event_id"], True, ts=1001.0)
+        # 只到①认领：不算已响应
+        ev2 = em.create_event("sos", ts=2000.0)
+        em.mark_notify_result(ev2["event_id"], True, ts=2001.0)
+        em.acknowledge(ev2["event_id"], by="主联系人", ts=2005.0)
+        # 到②联系+④关闭
+        ev3 = em.create_event("sos", ts=3000.0)
+        em.mark_notify_result(ev3["event_id"], True, ts=3001.0)
+        em.acknowledge(ev3["event_id"], by="主联系人", ts=3002.0)
+        em.start_contact(ev3["event_id"], ts=3003.0)
+        em.close_event(ev3["event_id"], "联系老人", ts=3010.0, closed_by="主联系人")
+        # 系统自动关闭单列
+        em.create_event("device_fault", ts=4000.0)
+        em.resolve_device_fault(4010.0)
+        r = self.metrics.collect(em.db_path)
+        f = r["funnel"]
+        self.assertEqual(f["created"], 4)
+        self.assertEqual(f["platform_notified"], 3)
+        self.assertEqual(f["family_acknowledged"], 2)
+        self.assertEqual(f["responded"], 1)
+        self.assertEqual(f["closed_by_family"], 1)
+        self.assertEqual(f["closed_by_system"], 1)
+        self.assertEqual(r["response_seconds"]["handled_to_close"]["mean"], 7.0)
+        txt = self.metrics.format_text(r)
+        self.assertIn("三阶段漏斗", txt)
+        self.assertIn("≠家属已读", txt)
+        self.assertIn("联系/前往→关闭", txt)
 
     def test_metrics_cli_json(self):
         import subprocess
@@ -439,6 +473,61 @@ class MetricsTest(unittest.TestCase):
         data = json.loads(proc.stdout)
         self.assertEqual(data["events_total"], 1)
         self.assertEqual(data["notification"]["event_notify_rate"], 1.0)
+
+
+class TimelineTest(unittest.TestCase):
+    def setUp(self):
+        self.tl = _load_tool("event_timeline")
+        self.tmp = tempfile.mkdtemp(prefix="third_tl_")
+        self.db = os.path.join(self.tmp, "events.db")
+
+    def test_timeline_stages_are_separate(self):
+        em = event_manager.EventManager(self.db)
+        ev = em.create_event("sos", ts=1000.0)
+        eid = ev["event_id"]
+        em.mark_notify_result(eid, False, error="offline", ts=1001.0)
+        em.mark_notify_result(eid, True, ts=1100.0)
+        em.acknowledge(eid, by="主联系人", ts=1110.0)
+        r = self.tl.collect(self.db, event_id=eid)
+        st = r["events"][0]["stages"]
+        self.assertTrue(st["hop_event"]["notified"])
+        self.assertTrue(st["hop_event"]["acknowledged"])
+        self.assertFalse(st["hop_event"]["responded"])
+        self.assertFalse(st["hop_event"]["closed"])
+        self.assertIn("尚未记录响应", st["status"])
+        self.assertEqual(len(r["events"][0]["notify_log"]), 2)
+        txt = self.tl.format_text(r)
+        self.assertIn("平台已受理（≠家属已读）", txt)
+        self.assertIn("未记录", txt)
+        em.start_contact(eid, ts=1120.0)
+        em.close_event(eid, "联系老人", note="老人安好", ts=1130.0,
+                       closed_by="主联系人")
+        st = self.tl.collect(self.db, event_id=eid)["events"][0]["stages"]
+        self.assertTrue(st["hop_event"]["responded"])
+        self.assertTrue(st["hop_event"]["closed"])
+        self.assertEqual(st["closed"]["action_taken"], "联系老人")
+        self.assertIn("已闭环", st["status"])
+        # 系统自动关闭单列，不混入人工处理
+        f = em.create_event("device_fault", ts=2000.0)
+        em.resolve_device_fault(2010.0)
+        stf = self.tl.collect(self.db, event_id=f["event_id"])["events"][0]["stages"]
+        self.assertIn("系统自动关闭", stf["status"])
+
+    def test_timeline_missing_db_and_cli(self):
+        r = self.tl.collect(os.path.join(self.tmp, "missing.db"))
+        self.assertFalse(r["db_exists"])
+        self.assertIn("不存在", self.tl.format_text(r))
+        import subprocess
+        em = event_manager.EventManager(self.db)
+        em.create_event("sos", ts=1000.0)
+        proc = subprocess.run(
+            [sys.executable, "-X", "utf8", os.path.join(ROOT, "tools", "event_timeline.py"),
+             "--db", self.db, "--json"],
+            capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        data = json.loads(proc.stdout)
+        self.assertEqual(len(data["events"]), 1)
+        self.assertEqual(data["events"][0]["stages"]["hop_event"]["notified"], False)
 
 
 class SoakTest(unittest.TestCase):

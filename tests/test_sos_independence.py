@@ -167,11 +167,15 @@ class GuardianMainHelperTest(unittest.TestCase):
         self.assertIsNone(guardian_main.open_serial("COM_NOT_EXIST_9X", 256000, quiet=True))
 
     def test_retry_backoff_exponential_with_cap(self):
+        # 默认封顶 60 秒：断网恢复联网后最多约 60 秒内自动补发
         self.assertEqual(guardian_main.retry_delay(0, 20), 20.0)
         self.assertEqual(guardian_main.retry_delay(1, 20), 20.0)
         self.assertEqual(guardian_main.retry_delay(2, 20), 40.0)
-        self.assertEqual(guardian_main.retry_delay(3, 20), 80.0)
-        self.assertEqual(guardian_main.retry_delay(20, 20), 300.0)
+        self.assertEqual(guardian_main.retry_delay(3, 20), 60.0)
+        self.assertEqual(guardian_main.retry_delay(20, 20), 60.0)
+        # 显式传 --notify-retry-max 时按传入上限封顶
+        self.assertEqual(guardian_main.retry_delay(20, 20, max_delay=300.0), 300.0)
+        self.assertEqual(guardian_main.retry_delay(20, 20, 60.0), 60.0)
 
 
 class DemoRadarTest(unittest.TestCase):

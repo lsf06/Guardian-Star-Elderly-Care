@@ -57,6 +57,9 @@ class EventManagerTest(unittest.TestCase):
             self.em.close_event(eid, "", ts=1020.0)
         with self.assertRaises(ValueError):
             self.em.close_event(eid, "   ", note="老人安好", ts=1020.0)
+        # 即使填了 action_taken，未点②/③ 记录响应动作也不能关闭（三阶段不能跳步）
+        with self.assertRaises(ValueError):
+            self.em.close_event(eid, "联系老人", note="老人安好", ts=1020.0)
         self.assertEqual(self.em.get_event(eid)["event_status"], "acknowledged")
 
     def test_close_without_ack_rejected(self):
@@ -301,6 +304,11 @@ class FamilyCenterTest(unittest.TestCase):
         code, data = self._req("/api/events/%s/close" % eid,
                                {"action_taken": "", "note": "老人安好"})
         self.assertEqual(code, 400)
+        # 填了 action_taken 但还没点②/③ -> 仍被拒（不能把已收到当成已处理）
+        code, data = self._req("/api/events/%s/close" % eid,
+                               {"action_taken": "联系老人", "note": "老人安好"})
+        self.assertEqual(code, 400)
+        self.assertIn("②", data["error"])
         # ② 联系老人
         code, data = self._req("/api/events/%s/contact" % eid, {})
         self.assertEqual(code, 200)

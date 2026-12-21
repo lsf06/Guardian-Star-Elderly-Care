@@ -7,6 +7,11 @@
   - 通知尝试成功率：notify_log 中成功次数 / 通知尝试总次数
   - 关闭率：已关闭事件数 / 事件总数
   - 无人认领率：标记 unclaimed 的事件数 / 事件总数
+  - 三阶段漏斗（分别计数，不互相替代）：
+      已创建 → 平台已受理（notified_ts，只表示平台受理，不等于家属已读）
+             → 家属已确认（acknowledged_ts，点① 我已收到通知）
+             → 已记录响应（contacted_ts 或 enroute_ts，点② 联系老人 / ③ 前往或已联系他人）
+             → 已关闭（人工/家属关闭 closed_by≠system；系统自动关闭单列）
   - 响应时间：来自事件时间戳差值，缺失步骤不计入、不估算
 
 用法：
@@ -71,6 +76,14 @@ def collect(db_path):
         "closed_events": 0,
         "unclaimed_events": 0,
         "unclaimed_rate": None,
+        "funnel": {
+            "created": 0,
+            "platform_notified": 0,
+            "family_acknowledged": 0,
+            "responded": 0,
+            "closed_by_family": 0,
+            "closed_by_system": 0,
+        },
         "response_seconds": {},
         "checkin": {},
         "messages": {"total": 0, "by_kind": {}, "checkin_ok_sent": 0, "checkin_ok_total": 0},
@@ -94,22 +107,34 @@ def collect(db_path):
         by_type = {}
         by_status = {}
         notified = closed = unclaimed = 0
+        funnel = result["funnel"]
         rt_vals = {"created_to_notified": [], "notified_to_ack": [],
                    "created_to_ack": [], "ack_to_contact": [],
-                   "ack_to_enroute": [], "ack_to_close": [], "created_to_close": []}
+                   "ack_to_enroute": [], "ack_to_close": [],
+                   "handled_to_close": [], "created_to_close": []}
         for ev in events:
             by_type[ev["event_type"]] = by_type.get(ev["event_type"], 0) + 1
             by_status[ev["event_status"]] = by_status.get(ev["event_status"], 0) + 1
             if ev.get("notified_ts"):
                 notified += 1
+                funnel["platform_notified"] += 1
+            if ev.get("acknowledged_ts") or ev.get("acknowledged_by"):
+                funnel["family_acknowledged"] += 1
+            if ev.get("contacted_ts") or ev.get("enroute_ts"):
+                funnel["responded"] += 1
             if ev["event_status"] == "closed":
                 closed += 1
+                if (ev.get("closed_by") or "") == "system":
+                    funnel["closed_by_system"] += 1
+                else:
+                    funnel["closed_by_family"] += 1
             if ev.get("unclaimed"):
                 unclaimed += 1
             rt = EventManager.response_times(ev)
             for k in rt_vals:
                 if rt.get(k) is not None:
                     rt_vals[k].append(rt[k])
+        funnel["created"] = total
         result["events_by_type"] = by_type
         result["events_by_status"] = by_status
         result["closed_events"] = closed
@@ -189,12 +214,20 @@ def format_text(r):
     lines.append("关闭率：%s（%d/%d）｜ 无人认领率：%s（%d/%d）"
                  % (_pct(r["closure_rate"]), r["closed_events"], r["events_total"],
                     _pct(r["unclaimed_rate"]), r["unclaimed_events"], r["events_total"]))
+    f = r.get("funnel") or {}
+    if f.get("created"):
+        lines.append("三阶段漏斗（各阶段分别记录，不互相替代）：")
+        lines.append("  已创建 %d ｜ 平台已受理 %d（≠家属已读）｜ 家属已确认① %d"
+                     " ｜ 已记录响应②/③ %d ｜ 家属关闭④ %d ｜ 系统自动关闭 %d"
+                     % (f["created"], f["platform_notified"], f["family_acknowledged"],
+                        f["responded"], f["closed_by_family"], f["closed_by_system"]))
     labels = [
         ("created_to_notified", "创建→平台受理"),
         ("notified_to_ack", "受理→认领"),
         ("created_to_ack", "创建→认领"),
         ("ack_to_contact", "认领→联系老人"),
         ("ack_to_enroute", "认领→前往/其他帮助"),
+        ("handled_to_close", "联系/前往→关闭"),
         ("ack_to_close", "认领→关闭"),
         ("created_to_close", "创建→关闭"),
     ]

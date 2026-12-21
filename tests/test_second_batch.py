@@ -314,6 +314,9 @@ class FamilyCenterSecondBatchTest(unittest.TestCase):
                                {"role": "primary"}, token=self.BACKUP)
         self.assertEqual(code, 200)
         self.assertEqual(data["event"]["acknowledged_by"], "备用联系人")
+        # 三阶段：先记录响应动作②，再关闭④
+        code, data = self._req("/api/events/%s/contact" % eid, {}, token=self.BACKUP)
+        self.assertEqual(code, 200)
         code, data = self._req("/api/events/%s/close" % eid,
                                {"action_taken": "联系老人", "note": "已确认"},
                                token=self.BACKUP)

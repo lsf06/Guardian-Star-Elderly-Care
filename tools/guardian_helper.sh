@@ -28,7 +28,13 @@ start_guardian() {
 start_family() {
   line
   echo "树莓派 IP：$(hostname -I | awk '{print $1}')"
-  echo "页面地址：http://$(hostname -I | awk '{print $1}'):8080/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
+  echo "同一局域网页面：http://$(hostname -I | awk '{print $1}'):8080/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
+  if command -v tailscale >/dev/null 2>&1 && tailscale ip -4 >/dev/null 2>&1; then
+    echo "Tailscale 外网页面：http://$(tailscale ip -4 | head -1):8080/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置）}"
+    echo "  （手机需安装 Tailscale 并登录同一账号；是否真正外网可用需实测）"
+  else
+    echo "外网访问：未检测到 Tailscale（可用菜单 9 查看/安装指引）"
+  fi
   echo "将启动家属端（窗口保持开着；Ctrl+C 停止）"
   exec python3 src/family_center.py --host 0.0.0.0 --port 8080
 }
@@ -55,15 +61,47 @@ block443() {
   $SUDO iptables -nL OUTPUT | grep -n "REJECT" && echo "(上面是已有 REJECT 规则)" || echo "当前没有 REJECT 规则"
   $SUDO iptables -I OUTPUT -p tcp --dport 443 -j REJECT
   echo "已阻断外网 HTTPS(443)（SSH 和 8080 不受影响）。"
-  echo "现在到整机窗口【按一下红键】，等 5~10 秒，应看到："
-  echo "  [SOS] 事件 EV-... 已创建并落盘 / [EVENT] SOS 通知未成功发送 / 音箱播 sos_offline.wav"
-  echo "微信此时收不到；页面出现新事件且通知状态为失败/待发送。"
-  echo "然后按回车，脚本会解除阻断："
+  echo "【复测：断网按红键 → 重启设备 → 恢复网络 → 自动补发】"
+  echo "  1) 现在到整机窗口【按一下红键】，等 5~10 秒，应看到："
+  echo "     [SOS] 事件 EV-... 已创建并落盘 / [EVENT] SOS 通知未成功发送 / 音箱播 sos_offline.wav"
+  echo "     微信此时收不到；事件库已有该事件（notification_status=failed）。"
+  echo "  2) 保持 443 仍阻断，回到整机窗口按 Ctrl+C 停掉整机（模拟重启；或用菜单 6 的 systemd 则 sudo reboot）。"
+  echo "  3) 重新启动整机，启动日志应出现：[EVENT] 恢复未关闭事件 1 条：EV-..."
+  echo "  4) 现在按回车解除 443 阻断（模拟恢复联网）。"
+  echo "     整机通知失败重试退避 20 → 40 → 60 秒封顶（--notify-retry-max 默认 60），"
+  echo "     恢复联网后最多约 60 秒内应看到补发成功日志（原事件仍是同一个 EV-...，不新建）。"
+  echo "  5) 留证：bash 里运行 python3 tools/event_timeline.py --limit 3"
+  echo "     核对 创建/平台已受理/家属已确认/响应/关闭 各阶段时间分开记录。"
   pause
   $SUDO iptables -D OUTPUT -p tcp --dport 443 -j REJECT
   echo "已解除阻断。当前 OUTPUT 里剩余的 REJECT："
   $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（已清干净）"
-  echo "之后回到整机窗口：按 Ctrl+C 停掉整机 → 重新启动 → 看恢复未关闭事件与自动补发。"
+  echo "若刚才没重启整机：回到整机窗口等它自动补发（≤60 秒），看到 [PUSH]/已发送 即补发成功。"
+  echo "补发后再重启一次整机，同一事件不应重复推送（已送达的不会再次发送）。"
+}
+
+tailscale_helper() {
+  line
+  echo "外网访问：老人与家属不在同一局域网时，家属处理网页怎么打开"
+  echo "说明：微信推送（WxPusher）本身走公网，异地能收到提醒；只有 8080 处理网页默认仅局域网。"
+  echo "推荐方案：Tailscale 私有组网（代码无需改动，需注册账号并在树莓派+手机登录）"
+  if command -v tailscale >/dev/null 2>&1; then
+    echo "已检测到 tailscale："
+    tailscale ip -4 2>/dev/null || true
+    tailscale status 2>/dev/null | head -5 || true
+    echo "把上面 100.x 地址替换到页面地址："
+    echo "  http://<上面显示的 100.x.x.x>:8080/?token=<你的GUARDIAN_FAMILY_TOKEN>"
+    echo "手机安装 Tailscale 并登录同一账号后（关掉手机 Wi-Fi 用移动数据）打开测试。"
+  else
+    echo "未检测到 tailscale。安装步骤（树莓派终端逐条执行）："
+    echo "  curl -fsSL https://tailscale.com/install.sh | sh"
+    echo "  sudo tailscale up"
+    echo "  （按屏幕提示在浏览器登录，或复制它给出的登录链接到手机/电脑打开）"
+    echo "手机应用商店安装 Tailscale，登录同一个账号；"
+    echo "然后打开 http://<树莓派 tailscale ip -4 显示的 100.x 地址>:8080/?token=<你的token>"
+  fi
+  echo "安全底线：门口令牌必须保留（GUARDIAN_FAMILY_TOKEN）；不要把 8080 端口直接映射到公网。"
+  echo "状态：方案与命令已准备，是否通过以你在树莓派 + 手机外网实测结果为准（未实测前不要写“已验证”）。"
 }
 
 check_rules() {
@@ -113,13 +151,21 @@ show_status() {
   $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "iptables OUTPUT：无 REJECT 规则"
   echo "systemd 服务（未安装会提示 not-found）："
   systemctl is-active guardian.service family-center.service 2>/dev/null || true
-  echo "最近 5 条事件："
+  echo "最近 5 条事件（创建/平台受理/家属确认/响应/关闭各阶段）："
   python3 - <<'PY'
-import sqlite3
-con = sqlite3.connect("data/guardian_events.db")
-for row in con.execute("select event_id,event_type,event_status,notification_status,created_at from events order by created_ts desc limit 5"):
-    print(" ", row)
+import os, sqlite3
+if not os.path.exists("data/guardian_events.db"):
+    print("  （还没有 data/guardian_events.db：尚未产生事件）")
+else:
+    con = sqlite3.connect("data/guardian_events.db")
+    for row in con.execute("select event_id,event_type,event_status,notification_status,created_at,notified_at,acknowledged_by,acknowledged_at,contacted_at,enroute_at,closed_by,closed_at from events order by created_ts desc limit 5"):
+        print(" ", row)
 PY
+  if command -v tailscale >/dev/null 2>&1; then
+    echo "Tailscale 地址：$(tailscale ip -4 2>/dev/null | head -1 || echo 未登录)"
+  else
+    echo "Tailscale：未安装（菜单 9 查看外网访问指引）"
+  fi
 }
 
 while true; do
@@ -128,11 +174,12 @@ while true; do
   echo "  1) 启动整机 guardian_main（前台，Ctrl+C 停止）"
   echo "  2) 启动家属端 family_center（前台，Ctrl+C 停止）"
   echo "  3) 场景③ 定时平安确认：自动设 1 分钟后的时间启动整机（可手输 HH:MM）"
-  echo "  4) 场景② 断网测试：阻断 443 → 你去按红键 → 按回车解除阻断"
+  echo "  4) 场景② 断网测试（含重启/恢复联网补发）：阻断 443 → 按红键 → 重启整机 → 恢复网络等补发"
   echo "  5) 检查有没有残留的 iptables 443 REJECT 规则"
   echo "  6) 安装并启用 systemd 开机自启 + 运行 verify_autostart.sh"
   echo "  7) 采集日：依次运行 empty/sit/moving/lie/exit/occlusion + sweep"
-  echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件）"
+  echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件各阶段时间）"
+  echo "  9) 外网访问（Tailscale）状态与安装指引"
   echo "  0) 退出"
   read -r -p "输入编号后回车: " choice
   case "${choice:-}" in
@@ -144,6 +191,7 @@ while true; do
     6) autostart ;;
     7) capture_all ;;
     8) show_status ;;
+    9) tailscale_helper ;;
     0|q|Q) exit 0 ;;
     *) echo "无效编号：${choice:-}" ;;
   esac

@@ -353,7 +353,8 @@ class EventManager:
                                 stamp_field="enroute")
 
     def close_event(self, event_id, action_taken, note="", ts=None, closed_by=""):
-        """关闭事件。必须已确认收到，且有非空 action_taken（人工处理动作）。"""
+        """关闭事件。三阶段分别留痕：①已认领(acknowledged) → ②联系老人或③前往/其他帮助 → ④关闭。
+        必须已确认收到、已记录②或③的响应动作、且有非空 action_taken 才能关闭。"""
         action_taken = (action_taken or "").strip()
         if not action_taken:
             raise ValueError("必须填写处理动作（action_taken）才能关闭事件")
@@ -367,6 +368,10 @@ class EventManager:
                 raise ValueError("事件已关闭")
             if not ev["acknowledged_by"]:
                 raise ValueError("仅确认收到不能关闭事件，请先记录处理动作")
+            if not (ev.get("contacted_ts") or ev.get("enroute_ts")):
+                raise ValueError(
+                    "请先点②我正在联系老人或③前往/已联系其他帮助人员，再关闭事件"
+                    "（不能把「已收到通知」直接当成已处理）")
             c.execute(
                 "UPDATE events SET event_status='closed', action_taken=?, action_note=?, "
                 "closed_at=?, closed_ts=?, closed_by=?, updated_ts=? WHERE event_id=?",
@@ -671,6 +676,7 @@ class EventManager:
         ack = ev.get("acknowledged_ts") or 0
         contacted = ev.get("contacted_ts") or 0
         enroute = ev.get("enroute_ts") or 0
+        handled = contacted or enroute
         closed = ev.get("closed_ts") or 0
         return {
             "created_to_notified": delta(created, notified),
@@ -679,6 +685,7 @@ class EventManager:
             "ack_to_contact": delta(ack, contacted),
             "ack_to_enroute": delta(ack, enroute),
             "ack_to_close": delta(ack, closed),
+            "handled_to_close": delta(handled, closed),
             "created_to_close": delta(created, closed),
         }
 

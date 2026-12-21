@@ -26,6 +26,16 @@ class FamilyPageJsTest(unittest.TestCase):
         self.assertIn('onclick="act(\\\'\'', js,
                       "渲染后的 JS 应保留 \\' 转义")
 
+    def test_three_stage_buttons_require_ack_and_response(self):
+        js = re.search(r"<script>(.*?)</script>", family_center.PAGE, re.S).group(1)
+        self.assertIn("ev.contacted_at || ev.enroute_at", js)
+        self.assertIn("handled_to_close", js)
+        self.assertIn("closed || !acked || !handled", js)
+        self.assertIn("closed || !acked)", js)
+        self.assertIn("平台已受理", family_center.PAGE)
+        self.assertIn("≠ 家属已读", family_center.PAGE)
+        self.assertIn("三阶段", family_center.__doc__)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -56,8 +56,8 @@ def open_serial(port, baud, quiet=False):
         return None
 
 
-def retry_delay(attempts, base, max_delay=300.0):
-    """通知重试退避：base, 2*base, 4*base … 封顶 max_delay。"""
+def retry_delay(attempts, base, max_delay=60.0):
+    """通知重试退避：base, 2*base, 4*base … 封顶 max_delay（默认 60 秒，恢复联网后尽快补发）。"""
     n = max(0, int(attempts or 0) - 1)
     return min(max(0.0, float(base)) * (2 ** n), float(max_delay))
 
@@ -109,7 +109,9 @@ def main():
     ap.add_argument("--backup-timeout", type=float, default=600.0,
                     help="备用联系人超过多少秒仍未认领 -> 标记无人认领（不自动关闭）")
     ap.add_argument("--notify-retry", type=float, default=20.0,
-                    help="通知失败后多少秒重试一次（断网恢复后补发）")
+                    help="通知失败后多少次检查一次重试（断网恢复后补发）")
+    ap.add_argument("--notify-retry-max", type=float, default=60.0,
+                    help="通知失败重试退避上限（秒，默认 60：恢复联网后最多约 60 秒内自动补发）")
     ap.add_argument("--unclaimed-remind", type=float, default=600.0,
                     help="无人认领事件每隔多少秒在本地再次语音提示（默认 600 秒）")
     ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="off",
@@ -459,13 +461,15 @@ def main():
         if now - last_retry >= args.notify_retry:
             last_retry = now
             for ev in em.pending_notifications():
-                delay = retry_delay(ev["notify_attempts"], args.notify_retry)
+                delay = retry_delay(ev["notify_attempts"], args.notify_retry,
+                                    args.notify_retry_max)
                 if now - ev["updated_ts"] >= delay:
                     worker.submit_event(
                         ev["event_id"],
                         to_backup=(ev["escalated_to"] == "backup"))
             for msg in em.pending_messages():
-                delay = retry_delay(msg["attempts"], args.notify_retry)
+                delay = retry_delay(msg["attempts"], args.notify_retry,
+                                    args.notify_retry_max)
                 if now - msg["updated_ts"] >= delay:
                     worker.submit_message(msg["id"])
 

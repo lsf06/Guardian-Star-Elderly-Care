@@ -5,11 +5,15 @@
   python src/family_center.py                      # 本机 http://127.0.0.1:8080
   python src/family_center.py --host 0.0.0.0 --port 8080 --token 123456
 
-规则：
-  - 家属操作：我已收到通知 / 我正在联系老人 / 我正在前往或已联系其他帮助人员 / 已确认处理结果。
-  - 仅点"我已收到通知"不能关闭事件；关闭必须有处理动作（action_taken）。
+规则（三阶段分别留痕，不把发送成功当成家属已处理）：
+  - 阶段0 设备通知：推送平台已受理（notification_status=sent，不等于家属已读）；
+  - 阶段1 家属确认：点「① 我已收到通知」写入 acknowledged_by/acknowledged_at；
+  - 阶段2 响应动作：点「② 我正在联系老人」或「③ 我正在前往/已联系其他帮助人员」写入 contacted_at / enroute_at；
+  - 阶段3 完成处理：点「④ 已确认处理结果」必须已点①且已点②或③，并填写处理动作（action_taken）。
+  - 后端同样强制校验：仅点已收到、或没记录②/③，都拒绝关闭事件。
   - 事件与设备端共用同一个 SQLite 事件库（data/guardian_events.db）。
-  - 默认只监听 127.0.0.1；要让同一局域网里的手机访问，显式 --host 0.0.0.0 并设 --token。
+  - 默认只监听 127.0.0.1；要让同一局域网里的手机访问，显式 --host 0.0.0.0 并设 --token；
+    跨网络（老人与家属不在同一局域网）访问需另走组网/内网穿透（如 Tailscale），本文件不直接暴露公网。
 """
 import argparse
 import json
@@ -67,8 +71,9 @@ PAGE = r"""<!doctype html>
 <div id="devices" class="card">设备与主动确认加载中…</div>
 <div id="events"></div>
 <div class="hint">
-  说明：设备通知成功 ≠ 家属已确认；家属确认收到 ≠ 老人已得到帮助。
-  仅点「我已收到通知」不能关闭事件，必须记录实际处理动作。
+  说明：三阶段分别记录，互不替代 ——「平台已受理」≠ 家属已读；「① 我已收到通知」≠ 已联系老人；
+  「② 联系老人 / ③ 前往或已联系其他帮助人员」记录了实际响应；「④ 已确认处理结果」才算关闭。
+  必须按 ① →（② 或 ③）→ ④ 的顺序操作：只点已收到、或没点②/③，后端会拒绝关闭。
   主联系人超时未认领会自动通知备用联系人；仍无人认领会标记「无人认领」，事件保持待处理。
   设备心跳超时只表示设备可能断电或断网，不等于老人异常。
 </div>
@@ -104,7 +109,7 @@ async function act(id, action) {
   if (action === 'ack') {
     body = {};
   } else if (action === 'close') {
-    const act = prompt('已确认的处理动作（必填）：例如 联系老人 / 前往查看 / 已联系其他帮助人员 / 其他', '联系老人');
+    const act = prompt('已确认的处理动作（必填）：例如 联系老人 / 前往查看 / 已联系其他帮助人员 / 其他（需先点②或③记录响应）', '联系老人');
     if (act === null) return;
     const note = prompt('处理结果说明（可选）：例如 老人已接电话，表示安好', '') || '';
     body = {action_taken: act, note: note};
@@ -205,6 +210,7 @@ async function refresh() {
     box.innerHTML = events.map(ev => {
       const acked = ev.event_status === 'acknowledged' || ev.event_status === 'in_progress' || ev.event_status === 'closed';
       const closed = ev.event_status === 'closed';
+      const handled = !!(ev.contacted_at || ev.enroute_at);
       const rt = ev.response_times || {};
       return '<div class="card ' + (ev.event_type === 'sos' ? 'sos ' : '') + (closed ? 'closed' : '') + '">'
         + '<div class="title">' + esc(ev.title) + '<span class="badge">' + esc(statusBadge(ev)) + '</span></div>'
@@ -221,12 +227,13 @@ async function refresh() {
         + '</div>'
         + '<div class="meta">响应时间：受理→认领 ' + esc(secs(rt.notified_to_ack))
         + ' ｜ 认领→联系 ' + esc(secs(rt.ack_to_contact))
+        + ' ｜ 联系/前往→关闭 ' + esc(secs(rt.handled_to_close))
         + ' ｜ 认领→关闭 ' + esc(secs(rt.ack_to_close)) + '</div>'
         + '<div class="btns">'
         + '<button ' + (acked ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'ack\')">① 我已收到通知</button>'
-        + '<button ' + (closed ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'contact\')">② 我正在联系老人</button>'
-        + '<button ' + (closed ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'enroute\')">③ 我正在前往 / 已联系其他帮助人员</button>'
-        + '<button class="primary" ' + ((closed || !acked) ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'close\')">④ 已确认处理结果</button>'
+        + '<button ' + ((closed || !acked) ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'contact\')">② 我正在联系老人</button>'
+        + '<button ' + ((closed || !acked) ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'enroute\')">③ 我正在前往 / 已联系其他帮助人员</button>'
+        + '<button class="primary" ' + ((closed || !acked || !handled) ? 'disabled' : '') + ' onclick="act(\'' + esc(ev.event_id) + '\',\'close\')">④ 已确认处理结果</button>'
         + '</div>'
         + (ev.action_taken ? '<div class="result">处理动作：' + esc(ev.action_taken)
             + (ev.action_note ? ' ｜ 说明：' + esc(ev.action_note) : '')
