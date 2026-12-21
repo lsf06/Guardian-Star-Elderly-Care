@@ -8,7 +8,8 @@
 
 | 文件 | 用途 |
 |---|---|
-| [`guardianstar_poster_800x2000_CMYK.pdf`](guardianstar_poster_800x2000_CMYK.pdf) | 印刷文件；800 × 2000 mm，1 页；CMYK |
+| [`star-exhibit.pdf`](star-exhibit.pdf) | 展览海报「惦记」版（2026-12-21，800 × 2000 mm，暖调叙事单页；当前网站与飞书引用） |
+| [`guardianstar_poster_800x2000_CMYK.pdf`](guardianstar_poster_800x2000_CMYK.pdf) | 印刷文件（2026-12-20 证据版）；800 × 2000 mm，1 页；CMYK |
 | [`guardianstar_poster_800x2000_preview.png`](guardianstar_poster_800x2000_preview.png) | 屏幕预览；2520 × 6300 px |
 | [`README.md`](README.md) | 本说明 |
 
