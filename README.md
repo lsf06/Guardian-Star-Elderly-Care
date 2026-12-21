@@ -192,7 +192,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 时间参数 | 正式默认 90 / 30 / 15 秒 | 演示参数 `--silence 30 --answer-window 20 --second-ask 10`（约 27 秒触发） |
 | systemd 开机自启 | ✅ 真机通过（安装后 + `sudo reboot` 后 `verify_autostart.sh` 均 PASS，测试记录 39） | 服务默认跑真实模式；演示模式需先 `sudo systemctl stop guardian.service` |
 | 采集日 | ✅ 完成单轮实测（树莓派 `data/guardian.csv`，7 会话、sit 134.5min；T=90 空房/离场/躺平 0、静坐 21.4/24h；测试记录 41 / 采集记录表） | 不适用 |
-| 证据 | `docs/测试记录.md` 第 32–50 节 | 终端 `[DEMO]` 行；手册 4.0/4.7 与 `docs/答辩稿_现场演示.md` |
+| 证据 | `docs/测试记录.md` 第 32–51 节 | 终端 `[DEMO]` 行；手册 4.0/4.7 与 `docs/答辩稿_现场演示.md` |
 
 > 后续可选/第二阶段备选（家属外地远程访问、处理结果说明必填、批量指标测试、短信电话、备用通道、长期采集等）见 [docs/后续可选与第二阶段备选.md](docs/后续可选与第二阶段备选.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/TUUsdWlxnojVDZxkLVEcE99tnrf ）。
 
