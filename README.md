@@ -150,15 +150,15 @@ python src/guardian_main.py --port /dev/ttyAMA0 --pin-door 18 --pin-button 17 --
 没有安全事件时，按一次绿键进入**连续对话**：VAD 监听，说完停顿约 1.2～1.8 秒断句（单句最长 20 秒，不再固定 5 秒截断）→ Vosk 大模型 `vosk-model-cn-0.22` 离线识别（2.0G，语音模式启动时后台预加载约 8～14s，实测 13.7s） → DeepSeek `deepseek-chat` 生成回复 → edge-tts 播放；回答完自动继续听下一句（不用每句按键），再按绿键结束，静音 15 秒（`--chat-idle-timeout`）自动结束，安全事件/SOS 会抢占结束对话。三条规则：问候/升级状态下的按键一律判消解（不会进陪聊）；安全播报只用本地 WAV，绝不回退联网 TTS；**语音识别和大模型永不参与安全判定**。识别错了最多聊得不好，不会漏救。
 
 ```bash
-arecord -l                                          # 查麦克风 card 号
-export GUARDIAN_MIC_DEV=plughw:2,0                  # 不指定会录到空文件且不报错
-export GUARDIAN_VOSK_MODEL=/path/to/vosk-model-small-cn-0.22
+arecord -l                                          # 查麦克风 card 号（本机为 card 3）
+export GUARDIAN_MIC_DEV=plughw:3,0                  # 按 arecord -l 实际卡号填；不指定可能录到空文件且不报错
+export GUARDIAN_VOSK_MODEL=/path/to/vosk-model-cn-0.22
 export DEEPSEEK_API_KEY=...                         # 只放环境变量，不进仓库
 ```
 
-没装 `vosk` 会自动退回 `--chat-mode text`（键盘输入），不影响守护。现有代码 `--chat-mode` 默认 `off`；音频播放已加锁且 SOS 可打断普通播报（软件测试通过；9 条语音与 USB 音箱已真机播放，SOS 打断普通播报的真机场景仍待测）。其余缺口见 [docs/工程风险与整改清单.md](docs/工程风险与整改清单.md)。
+没装 `vosk` 会自动退回 `--chat-mode text`（键盘输入），不影响守护。现有代码 `--chat-mode` 默认 `off`；音频播放已加锁，SOS 会结束陪聊并打断播报（SOS 抢占陪聊已真机验证，BOOT85；普通播报打断由自动化测试覆盖；9 条语音与 USB 音箱已真机播放）。其余缺口见 [docs/工程风险与整改清单.md](docs/工程风险与整改清单.md)。
 
-> **陪聊扩展逐步配置**（USB 麦克风→arecord→Vosk→DeepSeek→edge-tts→systemd，含命令/验收/边界）：见 [docs/陪聊扩展配置.md](docs/陪聊扩展配置.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/YTAed8or0oFioZxmsWjcEbFdnwb ）。当前未在树莓派配置/实测。
+> **陪聊扩展逐步配置**（USB 麦克风→arecord→Vosk→DeepSeek→edge-tts→systemd，含命令/验收/边界）：见 [docs/陪聊扩展配置.md](docs/陪聊扩展配置.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/YTAed8or0oFioZxmsWjcEbFdnwb ）。**已在树莓派配置并真机实测通过（P2 可选，不纳入安全验收；证据见 `docs/测试记录.md` 第 45–49 节：BOOT68/74/85/89/91）。**
 
 ## 现状
 
@@ -171,8 +171,8 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 真实采集数据 | **采集日完成（单轮，2026-12-18）** | 树莓派 `data/guardian.csv` 保留 7 个完整会话：sit 134.5min、empty/moving/lie/exit/occlusion；T=90 空房/离场/躺平误问候 0、静坐误问候 21.4/24h（`sit_more` 雷达偶发丢静止目标 2 次，P1 未启用）；尚无长期多家庭数据；见测试记录 41 与采集记录表 |
 | 指标实测 | **待填** | 没有长期数据之前不填数字，见 [docs/测试记录.md](docs/测试记录.md) |
 | 语音素材 | 已完成 | 9 条 MeloTTS 普通话女声（16 kHz 单声道 WAV，6 必需 + 3 可选）；9 条与 USB 音箱已真机播放 |
-| AI 陪聊 | **P2 可选扩展，不进入第一代交付** | 仓库保留实验配置与测试记录（测试记录 45/46），但不作为交付功能、不计入安全验收；海报、视频、网站、PPT 均不展示为已实现能力 |
-| 图片 / 实拍 | H2-F 结构提案渲染 + H1 外观文件 | 新网站使用 H2-F 结构提案渲染与内部图；H1/H2-F 均未打印，不是实物照片；旧 AI 图不再作为网站主视觉 |
+| AI 陪聊 | **P2 可选扩展，已在树莓派配置并真机实测；不进入第一代交付** | Vosk 大模型 `vosk-model-cn-0.22` + VAD 1.2～1.8s 断句 + 预加载 13.7s + DeepSeek + edge-tts；连续多轮、绿键结束、SOS 抢占已真机通过（测试记录 45–49）；不作为交付功能、不计入安全验收；海报、视频、PPT 不展示为已实现能力；当前网站为恢复的原网站，旧概念表述不作数 |
+| 图片 / 实拍 | H2-F 结构提案渲染 + H1 外观文件 | 新版单页（历史提交 `499468e`）使用 H2-F 渲染与内部图；**当前 `main` 的 `index.html` 已按用户要求恢复为原网站（`9266330`）**，原网站有旧状态文字，对外展示以本文件/`docs/多端同步源文本_2026-12-20.md`/85 秒视频/海报/PPT 为准；H1/H2-F 均未打印，不是实物照片 |
 | 用户访谈 | **0 人** | 访谈包已备好，见 [docs/访谈执行包.md](docs/访谈执行包.md) |
 
 ### 真实情况 vs 演示情况
@@ -186,7 +186,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 时间参数 | 正式默认 90 / 30 / 15 秒 | 演示参数 `--silence 30 --answer-window 20 --second-ask 10`（约 27 秒触发） |
 | systemd 开机自启 | ✅ 真机通过（安装后 + `sudo reboot` 后 `verify_autostart.sh` 均 PASS，测试记录 39） | 服务默认跑真实模式；演示模式需先 `sudo systemctl stop guardian.service` |
 | 采集日 | ✅ 完成单轮实测（树莓派 `data/guardian.csv`，7 会话、sit 134.5min；T=90 空房/离场/躺平 0、静坐 21.4/24h；测试记录 41 / 采集记录表） | 不适用 |
-| 证据 | `docs/测试记录.md` 第 32–37 节 | 终端 `[DEMO]` 行；手册 4.0/4.7 与 `docs/答辩稿_现场演示.md` |
+| 证据 | `docs/测试记录.md` 第 32–49 节 | 终端 `[DEMO]` 行；手册 4.0/4.7 与 `docs/答辩稿_现场演示.md` |
 
 > 后续可选/第二阶段备选（家属外地远程访问、处理结果说明必填、批量指标测试、短信电话、备用通道、长期采集等）见 [docs/后续可选与第二阶段备选.md](docs/后续可选与第二阶段备选.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/TUUsdWlxnojVDZxkLVEcE99tnrf ）。
 
