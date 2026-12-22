@@ -138,7 +138,7 @@ tunnel_helper() {
   echo "安全底线：GUARDIAN_FAMILY_TOKEN 已于 2026-12-21 21:41 轮换（如再暴露需重新生成）；不要把 8080 明文做路由器端口映射；"
   echo "  令牌只放 ~/guardian.env，不发群/不截图/不进文档。"
   echo "状态：cpolar 3.3.12 免费档临时隧道 + 手机 5G 已真机通过（2026-12-21，EV-20261221-204834-CFB27B）；"
-  echo "  后台常驻脚本 deploy/setup_cpolar_daemon.sh 已写好（待真机执行）；免费档地址仍可能随重启变化，固定地址需付费/保留子域。"
+  echo "  后台常驻已于 2026-12-22 真机启用（deploy/setup_cpolar_daemon.sh，cpolar.service active，https://502467b6.r49.cpolar.top 外网 401/手机 5G 可用）；免费档地址仍可能随重启变化，固定地址需付费/保留子域。"
 }
 
 setup_cpolar() {
