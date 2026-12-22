@@ -1,0 +1,13 @@
+[Unit]
+Description=Guardian Star - sync cpolar public URL into guardian.env (local API only)
+After=network-online.target cpolar.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+# 按本机仓库路径写好；换路径时改这里
+ExecStart=/usr/bin/python3 /home/lsf/Guardian-Star-Elderly-Care/deploy/cpolar_url_sync.py --quiet
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=30

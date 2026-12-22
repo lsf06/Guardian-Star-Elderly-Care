@@ -289,6 +289,37 @@ class TestHelperAndDeployScripts(unittest.TestCase):
         self.assertIn("setup_cpolar_daemon.sh", s)
         self.assertIn("family-center.service", s)
         self.assertIn("Address already in use", s)  # 注释里说明为何不再起第二个实例
+        # cpolar 地址自动同步脚本：解析隧道、只接受 https、原子更新 env、单位文件
+        sync = _load("deploy/cpolar_url_sync.py", "deploy_cpolar_url_sync")
+        sample = {"data": {"items": [
+            {"name": "website", "public_url": "http://abc.r49.cpolar.top"},
+            {"name": "website", "public_url": "https://abc.r49.cpolar.top/?token=x"},
+            {"name": "other", "public_url": "https://other.r49.cpolar.top"},
+        ]}}
+        self.assertEqual(sync.normalize_url("https://abc.r49.cpolar.top/?token=x"),
+                         "https://abc.r49.cpolar.top")
+        self.assertEqual(sync.normalize_url("http://abc.r49.cpolar.top"), "")
+        self.assertEqual(sync.pick_tunnel_url(sample, "website"),
+                         "https://abc.r49.cpolar.top")
+        self.assertIn("cpolar_url_sync.py --quiet", self._read("deploy/guardian-cpolar-sync.service"))
+        self.assertIn("OnCalendar=*:0/5", self._read("deploy/guardian-cpolar-sync.timer"))
+        self.assertIn("cpolar.env", self._read("deploy/install_cpolar_url_sync.sh"))
+        with tempfile.TemporaryDirectory() as d:
+            envp = os.path.join(d, "guardian.env")
+            with open(envp, "w", encoding="utf-8") as f:
+                f.write("A=1\nGUARDIAN_PUBLIC_URL=https://old.r49.cpolar.top\nB=2\n")
+            os.chmod(envp, 0o600)
+            self.assertTrue(sync.update_env_url(envp, "https://new.r49.cpolar.top"))
+            body = open(envp, encoding="utf-8").read()
+            self.assertIn("GUARDIAN_PUBLIC_URL=https://new.r49.cpolar.top\n", body)
+            self.assertNotIn("old.r49", body)
+            self.assertEqual(body.count("GUARDIAN_PUBLIC_URL="), 1)
+            self.assertIn("A=1", body)
+            self.assertIn("B=2", body)
+            if os.name != "nt":
+                self.assertEqual(oct(os.stat(envp).st_mode & 0o777), oct(0o600))
+            self.assertFalse(sync.update_env_url(envp, "https://new.r49.cpolar.top"))
+            self.assertEqual(open(envp, encoding="utf-8").read().count("GUARDIAN_PUBLIC_URL="), 1)
 
     def test_setup_script_exists_and_safe(self):
         s = self._read("deploy/setup_cpolar_daemon.sh")
