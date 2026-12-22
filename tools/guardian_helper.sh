@@ -18,6 +18,7 @@ pause() { read -r -p "按回车继续..." _; }
 
 start_guardian() {
   line
+  echo "提示：若 systemd 服务在跑，先 sudo systemctl stop guardian.service family-center.service；演示完用菜单 10 恢复原样。"
   echo "将启动整机（窗口保持开着；Ctrl+C 停止）"
   echo "参数：--door-open-level 0 --checkin-times 9:00,20:00"
   exec python3 src/guardian_main.py \
@@ -33,6 +34,17 @@ start_family() {
     echo "外网页面（国内穿透）：${GUARDIAN_PUBLIC_URL%/}/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
   else
     echo "外网访问：国内穿透未配置（菜单 9 查看 cpolar 等步骤）"
+  fi
+  # 已有 systemd 服务在跑时不要再起第二个实例（会端口冲突 Address already in use）
+  if systemctl is-active --quiet family-center.service 2>/dev/null; then
+    echo "家属端已在后台运行（family-center.service active），无需再启动；"
+    echo "直接用手机打开上面的地址即可（打不开先看菜单 8 的状态与日志）。"
+    return
+  fi
+  if command -v ss >/dev/null 2>&1 && ss -ltn 2>/dev/null | grep -q ':8080 '; then
+    echo "8080 端口已被占用（可能是残留的 family_center.py 进程）。"
+    echo "查看占用：ss -ltnp | grep 8080"
+    return
   fi
   echo "将启动家属端（窗口保持开着；Ctrl+C 停止）"
   exec python3 src/family_center.py --host 0.0.0.0 --port 8080
@@ -55,11 +67,28 @@ checkin_test() {
     --door-open-level 0 --checkin-times "$t" --device-name 客厅设备
 }
 
+cleanup443() {
+  local n=0
+  while $SUDO iptables -C OUTPUT -p tcp --dport 443 -j REJECT 2>/dev/null; do
+    $SUDO iptables -D OUTPUT -p tcp --dport 443 -j REJECT 2>/dev/null || break
+    n=$((n + 1))
+  done
+  if [ "$n" -gt 0 ]; then
+    echo "已解除 443 阻断（移除 $n 条 REJECT 规则，含本次及之前残留）。"
+  fi
+}
+
 block443() {
   line
-  $SUDO iptables -nL OUTPUT | grep -n "REJECT" && echo "(上面是已有 REJECT 规则)" || echo "当前没有 REJECT 规则"
+  $SUDO iptables -nL OUTPUT | grep -n "REJECT" && echo "(上面是已有 REJECT 规则，结束时会一并清除)" || echo "当前没有 REJECT 规则"
   $SUDO iptables -I OUTPUT -p tcp --dport 443 -j REJECT
+  # 防残留：无论是正常按回车、Ctrl+C 还是直接关窗口，退出时都自动移除 443 REJECT。
+  # 否则残留规则会阻断所有外网 HTTPS：微信推送发不出、cpolar 隧道也连不上（外网页面打不开）。
+  trap 'cleanup443' EXIT
+  trap 'cleanup443; exit 130' INT TERM
   echo "已阻断外网 HTTPS(443)（SSH 和 8080 不受影响）。"
+  echo "注意：微信推送和 cpolar 隧道都需要 443，测试期间收不到提醒/外网页面打不开属正常；"
+  echo "退出或按 Ctrl+C 会自动解除阻断，不会残留。"
   echo "【复测：断网按红键 → 重启设备 → 恢复网络 → 自动补发】"
   echo "  1) 现在到整机窗口【按一下红键】，等 5~10 秒，应看到："
   echo "     [SOS] 事件 EV-... 已创建并落盘 / [EVENT] SOS 通知未成功发送 / 音箱播 sos_offline.wav"
@@ -78,8 +107,9 @@ block443() {
   echo "     等 30 秒后微信不应再收到同一条提醒（同一 event_id 已送达不再发送）。"
   echo "  注：④ 关闭事件时处理动作与处理结果说明均必填（后端校验）。"
   pause
-  $SUDO iptables -D OUTPUT -p tcp --dport 443 -j REJECT
-  echo "已解除阻断。当前 OUTPUT 里剩余的 REJECT："
+  cleanup443
+  trap - EXIT INT TERM
+  echo "当前 OUTPUT 里剩余的 REJECT："
   $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（已清干净）"
   echo "若刚才没重启整机：回到整机窗口等它自动补发（≤60 秒），看到 [PUSH]/已发送 即补发成功。"
   echo "补发后再重启一次整机，同一事件不应重复推送（已送达的不会再次发送）。"
@@ -112,7 +142,21 @@ tunnel_helper() {
 check_rules() {
   line
   echo "当前 OUTPUT 规则里的 REJECT："
-  $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（干净）"
+  if $SUDO iptables -nL OUTPUT | grep -n "REJECT"; then
+    echo "发现残留的 443 REJECT 规则：它会让微信推送发不出、cpolar 隧道连不上（外网页面打不开）。"
+    read -r -p "输入 y 回车立即清除这些 443 REJECT 规则（其他不删）: " ans
+    if [ "${ans:-}" = "y" ] || [ "${ans:-}" = "Y" ]; then
+      cleanup443
+      echo "清除后剩余 REJECT："
+      $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（已清干净）"
+      echo "如果刚才外网页面/微信推送因此中断：cpolar 窗口若还开着会自动恢复；"
+      echo "若 cpolar 已退出请重新运行 cpolar http 8080 获取地址；待补发通知会在下一轮重试自动补发。"
+    else
+      echo "未清除。可稍后手动执行：sudo iptables -D OUTPUT -p tcp --dport 443 -j REJECT"
+    fi
+  else
+    echo "  无（干净）"
+  fi
 }
 
 autostart() {
@@ -150,6 +194,37 @@ capture_all() {
   echo "采集完成。恢复整机：sudo systemctl start guardian.service（或手动重新运行整机）"
 }
 
+restore_normal() {
+  line
+  echo "演示完恢复原样：停手动进程 → 清 443 阻断 → 启动 systemd → 校验 → 看最近事件"
+  echo "手动窗口请先各自 Ctrl+C（没关也没关系，下面会按需清理）。"
+  pause
+  if [ "$(systemctl is-active guardian.service 2>/dev/null || true)" != "active" ]; then
+    pkill -f "src/guardian_main.py" 2>/dev/null || true
+  fi
+  if [ "$(systemctl is-active family-center.service 2>/dev/null || true)" != "active" ]; then
+    pkill -f "src/family_center.py" 2>/dev/null || true
+  fi
+  sleep 1
+  cleanup443
+  echo "OUTPUT 剩余 REJECT："
+  $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（干净）"
+  echo ""
+  $SUDO systemctl start guardian.service family-center.service || true
+  sleep 2
+  echo "服务状态（应为两行 active）："
+  systemctl is-active guardian.service family-center.service 2>/dev/null || true
+  echo ""
+  bash deploy/verify_autostart.sh || true
+  echo ""
+  echo "最近 3 条事件（状态应为 closed；未关闭的去页面按 ①→②/③→④ 关闭）："
+  python3 tools/event_timeline.py --limit 3 2>/dev/null || echo "  （还没有事件或读取失败）"
+  echo ""
+  echo "期望：两行 active、verify 末行 PASS、无残留 REJECT、事件 closed；手机刷新页面「设备在线」。"
+  echo "cpolar 临时隧道窗口若还开着，外网入口不受影响；关掉它只断外网，不影响局域网和微信。"
+  pause
+}
+
 show_status() {
   line
   echo "树莓派 IP：$(hostname -I | awk '{print $1}')"
@@ -184,12 +259,13 @@ while true; do
   echo "  1) 启动整机 guardian_main（前台，Ctrl+C 停止）"
   echo "  2) 启动家属端 family_center（前台，Ctrl+C 停止）"
   echo "  3) 场景③ 定时平安确认：自动设 1 分钟后的时间启动整机（可手输 HH:MM）"
-  echo "  4) 场景② 断网测试（含重启/恢复联网补发）：阻断 443 → 按红键 → 重启整机 → 恢复网络等补发"
-  echo "  5) 检查有没有残留的 iptables 443 REJECT 规则"
+  echo "  4) 场景② 断网测试（含重启/恢复联网补发）：阻断 443 → 按红键 → 重启整机 → 恢复网络等补发（退出自动解除阻断）"
+  echo "  5) 检查并清除残留的 iptables 443 REJECT 规则（残留会导致微信推送发不出、外网页面打不开）"
   echo "  6) 安装并启用 systemd 开机自启 + 运行 verify_autostart.sh"
   echo "  7) 采集日：依次运行 empty/sit/moving/lie/exit/occlusion + sweep"
   echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件各阶段时间）"
   echo "  9) 外网访问（国内穿透 cpolar/樱花 frp 等）步骤指引"
+  echo " 10) 演示完恢复原样（停手动进程 → 清 443 → 启动 systemd → 校验 → 看最近事件）"
   echo "  0) 退出"
   read -r -p "输入编号后回车: " choice
   case "${choice:-}" in
@@ -202,6 +278,7 @@ while true; do
     7) capture_all ;;
     8) show_status ;;
     9) tunnel_helper ;;
+    10) restore_normal ;;
     0|q|Q) exit 0 ;;
     *) echo "无效编号：${choice:-}" ;;
   esac
