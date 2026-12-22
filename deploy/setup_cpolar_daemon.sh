@@ -35,9 +35,18 @@ if ! python3 "$ROOT/deploy/cpolar_config.py" --check "$CONF" >/dev/null; then
 fi
 echo "cpolar 配置：$CONF"
 
+# cpolar 服务实际运行用户（本机为 nobody）：配置必须让它可读写，否则 Web API 登录会报
+# open /usr/local/etc/cpolar/cpolar.yml: permission denied；备份只给 root 600（含 authtoken）。
+CPOLAR_USER="$(systemctl show -p User --value cpolar.service 2>/dev/null || true)"
+[ -n "$CPOLAR_USER" ] || CPOLAR_USER="nobody"
+if ! id "$CPOLAR_USER" >/dev/null 2>&1; then CPOLAR_USER="nobody"; fi
+CPOLAR_GROUP="$(id -gn "$CPOLAR_USER" 2>/dev/null || echo nogroup)"
+
 # 1) 备份并改写：删 ssh 样例隧道，保留/补上指向 8080 的 http 隧道
 BAK="$CONF.bak.$(date +%Y%m%d-%H%M%S)"
 cp -a "$CONF" "$BAK"
+chown root:root "$BAK" 2>/dev/null || true
+chmod 600 "$BAK" 2>/dev/null || true
 TMP="$(mktemp /tmp/cpolar.YAML.XXXXXX)"
 rm -f "$TMP"
 EXTRA_ARGS=()
@@ -45,8 +54,15 @@ if [ -n "${CPOLAR_SUBDOMAIN:-}" ]; then
   EXTRA_ARGS=(--subdomain "$CPOLAR_SUBDOMAIN")
 fi
 python3 "$ROOT/deploy/cpolar_config.py" --in "$CONF" --out "$TMP" --port 8080 "${EXTRA_ARGS[@]}"
-install -m 644 -o root -g root "$TMP" "$CONF"
+install -m 600 -o "$CPOLAR_USER" -g "$CPOLAR_GROUP" "$TMP" "$CONF"
 rm -f "$TMP"
+# 收紧历史备份（旧版可能 666 世界可写且含 authtoken）
+for f in "$CONF".bak.*; do
+  [ -e "$f" ] || continue
+  chown root:root "$f" 2>/dev/null || true
+  chmod 600 "$f" 2>/dev/null || true
+done
+echo "配置属主：$CPOLAR_USER:$CPOLAR_GROUP（600）；历史备份已收紧为 root:root 600。"
 echo "已改写隧道配置（原文件备份：$BAK）。"
 
 # 2) systemd drop-in：异常退出自动重启 + 等网络就绪

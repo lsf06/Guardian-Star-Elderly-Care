@@ -173,7 +173,9 @@ def fetch_url_from_cpolar_api(email, password, api_base=DEFAULT_API,
         raise RuntimeError("连不上 cpolar 本机 Web API %s：%s" % (base, type(e).__name__))
     token = _find_token(login)
     if not token:
-        raise RuntimeError("cpolar 本机登录响应里没有 token")
+        code = login.get("code") if isinstance(login, dict) else "?"
+        message = str(login.get("message") or login.get("msg") or "")[:160] if isinstance(login, dict) else ""
+        raise RuntimeError("cpolar 本机登录未返回 token（code=%s，message=%s）" % (code, message or "无说明"))
     try:
         tunnels = _request_json(base + "/api/v1/tunnels", token=token, timeout=timeout)
     except urllib.error.HTTPError as e:

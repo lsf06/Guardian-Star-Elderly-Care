@@ -304,6 +304,11 @@ class TestHelperAndDeployScripts(unittest.TestCase):
         self.assertIn("cpolar_url_sync.py --quiet", self._read("deploy/guardian-cpolar-sync.service"))
         self.assertIn("OnCalendar=*:0/5", self._read("deploy/guardian-cpolar-sync.timer"))
         self.assertIn("cpolar.env", self._read("deploy/install_cpolar_url_sync.sh"))
+        setup_s = self._read("deploy/setup_cpolar_daemon.sh")
+        self.assertIn('CPOLAR_USER="$(systemctl show -p User --value cpolar.service', setup_s)
+        self.assertIn('install -m 600 -o "$CPOLAR_USER"', setup_s)
+        self.assertIn('chmod 600 "$BAK"', setup_s)
+        self.assertIn('message=%s', self._read("deploy/cpolar_url_sync.py"))
         with tempfile.TemporaryDirectory() as d:
             envp = os.path.join(d, "guardian.env")
             with open(envp, "w", encoding="utf-8") as f:
