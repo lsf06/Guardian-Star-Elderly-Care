@@ -164,7 +164,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 
 没装 `vosk` 会自动退回 `--chat-mode text`（键盘输入），不影响守护。现有代码 `--chat-mode` 默认 `off`；音频播放已加锁，SOS 会结束陪聊并打断播报（SOS 抢占陪聊已真机验证，BOOT85；普通播报打断由自动化测试覆盖；9 条语音与 USB 音箱已真机播放）。其余缺口见 [docs/工程风险与整改清单.md](docs/工程风险与整改清单.md)。
 
-> **陪聊扩展逐步配置**（USB 麦克风→arecord→Vosk→DeepSeek→edge-tts→systemd，含命令/验收/边界）：见 [docs/陪聊扩展配置.md](docs/陪聊扩展配置.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/YTAed8or0oFioZxmsWjcEbFdnwb ）。**已在树莓派配置并真机实测通过（P2 可选，不纳入安全验收；证据见 `docs/测试记录.md` 第 45–49 节：BOOT68/74/85/89/91）。**
+> **陪聊扩展逐步配置**（USB 麦克风→arecord→Vosk→DeepSeek→edge-tts→systemd，含命令/验收/边界）：见 [docs/陪聊扩展配置.md](docs/陪聊扩展配置.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/wiki/FAHrw8o8JiPyNLkEsx0cwf5inbe ）。**已在树莓派配置并真机实测通过（P2 可选，不纳入安全验收；证据见 `docs/测试记录.md` 第 45–49 节：BOOT68/74/85/89/91）。**
 
 ## 现状
 
@@ -194,7 +194,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 采集日 | ✅ 完成单轮实测（树莓派 `data/guardian.csv`，7 会话、sit 134.5min；T=90 空房/离场/躺平 0、静坐 21.4/24h；测试记录 41 / 采集记录表） | 不适用 |
 | 证据 | `docs/测试记录.md` 第 32–51 节 | 终端 `[DEMO]` 行；手册 4.0/4.7 与 `docs/答辩稿_现场演示.md` |
 
-> 后续可选/第二阶段备选（家属外地远程访问、处理结果说明必填、批量指标测试、短信电话、备用通道、长期采集等）见 [docs/后续可选与第二阶段备选.md](docs/后续可选与第二阶段备选.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/docx/TUUsdWlxnojVDZxkLVEcE99tnrf ）。
+> 后续可选/第二阶段备选（家属外地远程访问、处理结果说明必填、批量指标测试、短信电话、备用通道、长期采集等）见 [docs/后续可选与第二阶段备选.md](docs/后续可选与第二阶段备选.md)（飞书：https://gcnlyv9ufbc3.feishu.cn/wiki/GhClw1dyHisctckVPqjcs9mhnkc ）。
 
 ## 期末样机与工厂打样（2026-12）
 
