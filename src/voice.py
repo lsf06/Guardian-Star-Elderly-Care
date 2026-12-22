@@ -436,23 +436,30 @@ def _push_once(token, text, timeout):
 
 
 def _push_wxpusher_spt(spt, text, timeout):
-    """WxPusher 极简模式：一个 GET 请求，不需要建应用。
+    """WxPusher 极简模式：POST simple-push（JSON），不需要建应用。
 
-    扫码就能拿到 SPT，是最省事的接入方式。代价是内容放在 URL 路径里，
-    正文过长受 URL 长度影响——本项目事件提醒保持简短（含可选外网入口 <200 字）。
+    以前用 GET /api/send/message/<spt>/<text>，正文放在 URL 路径里；
+    2026-12-22 晚真机在推送文案追加外网处理页入口后触发 HTTP 400。
+    官方文档也写明「含斜杠或较长的消息建议用 POST」，因此改为 POST
+    /api/send/message/simple-push（body: spt/content/contentType=1），
+    成功码仍是顶层 code == 1000（只表示任务已受理，不代表已送达）。
 
-    成功码是 code == 1000（不是 200）。文档原文：「1000 表示发送任务
-    创建成功，不代表消息已送达」——所以它和企微一样，只是受理。
+    扫码就能拿到 SPT，是最省事的接入方式；SPT 只放 ~/guardian.env，
+    绝不写进日志/文档/仓库。
     """
     import json
-    import urllib.parse
     import urllib.request
 
-    url = "https://wxpusher.zjiecode.com/api/send/message/%s/%s" % (
-        urllib.parse.quote(spt, safe=""),
-        urllib.parse.quote(text, safe=""),
-    )
-    with urllib.request.urlopen(url, timeout=timeout) as r:
+    body = json.dumps({
+        "spt": spt,
+        "content": text,
+        "contentType": 1,
+    }, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        "https://wxpusher.zjiecode.com/api/send/message/simple-push",
+        data=body,
+        headers={"Content-Type": "application/json; charset=utf-8"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         if r.status != 200:
             raise RuntimeError("HTTP %s" % r.status)
         raw = r.read().decode("utf-8", "replace")

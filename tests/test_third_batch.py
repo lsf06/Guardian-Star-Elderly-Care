@@ -134,6 +134,35 @@ class BackupChannelTest(unittest.TestCase):
                     ok = voice.push_family("回退测试", event_id="EV-B2", to_backup=True)
                     self.assertTrue(ok)
                     self.assertEqual(send2.call_args.kwargs.get("role"), "backup")
+
+            # WxPusher 极简通道改 POST simple-push：长文案（含外网入口）不再塞进 GET URL
+            captured = {}
+
+            class _Resp:
+                status = 200
+
+                def read(self):
+                    return b'{"code":1000,"msg":"process success"}'
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+            def _fake_urlopen(req, timeout=None):
+                captured["url"] = req.full_url
+                captured["data"] = json.loads(req.data.decode("utf-8"))
+                captured["method"] = req.get_method()
+                return _Resp()
+
+            with mock.patch("urllib.request.urlopen", _fake_urlopen):
+                voice._push_wxpusher_spt("SPT_test_only", "含外网入口的长文案", 3)
+            self.assertTrue(captured["url"].endswith("/api/send/message/simple-push"))
+            self.assertEqual(captured["method"], "POST")
+            self.assertEqual(captured["data"]["spt"], "SPT_test_only")
+            self.assertIn("含外网入口的长文案", captured["data"]["content"])
+            self.assertNotIn("SPT_test_only", captured["url"])
         finally:
             delivery._QUEUE = None
             if old_env is None:
