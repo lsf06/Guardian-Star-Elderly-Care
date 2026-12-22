@@ -24,6 +24,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -47,6 +48,23 @@ def _median(vals):
     return round((s[n // 2 - 1] + s[n // 2]) / 2.0, 1)
 
 
+def _percentile(vals, q):
+    """线性插值百分位（q 取 0..1）；无样本返回 None。"""
+    if not vals:
+        return None
+    s = sorted(vals)
+    if len(s) == 1:
+        return round(s[0], 1)
+    pos = (len(s) - 1) * float(q)
+    lo = int(pos)
+    hi = min(lo + 1, len(s) - 1)
+    frac = pos - lo
+    return round(s[lo] + (s[hi] - s[lo]) * frac, 1)
+
+
+UNCONFIRMED_OVERDUE_S = 300.0
+
+
 def _table_exists(conn, name):
     row = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
@@ -57,8 +75,9 @@ def _fetch(conn, sql, args=()):
     return [dict(r) for r in conn.execute(sql, args).fetchall()]
 
 
-def collect(db_path):
+def collect(db_path, now=None):
     """读取事件库并返回指标字典；库不存在或表为空时返回零样本结果。"""
+    now_ts = float(now if now is not None else time.time())
     result = {
         "db_path": db_path,
         "db_exists": os.path.exists(db_path),
@@ -88,6 +107,12 @@ def collect(db_path):
             "closed_by_system": 0,
         },
         "response_seconds": {},
+        "unconfirmed": {
+            "overdue_seconds": UNCONFIRMED_OVERDUE_S,
+            "unconfirmed_total": 0,
+            "overdue_total": 0,
+            "items": [],
+        },
         "checkin": {},
         "messages": {"total": 0, "by_kind": {}, "checkin_ok_sent": 0, "checkin_ok_total": 0},
         "devices": [],
@@ -115,6 +140,7 @@ def collect(db_path):
                    "created_to_ack": [], "ack_to_contact": [],
                    "ack_to_enroute": [], "ack_to_close": [],
                    "handled_to_close": [], "created_to_close": []}
+        unconfirmed_items = []
         for ev in events:
             by_type[ev["event_type"]] = by_type.get(ev["event_type"], 0) + 1
             by_status[ev["event_status"]] = by_status.get(ev["event_status"], 0) + 1
@@ -136,6 +162,20 @@ def collect(db_path):
                         funnel["closed_by_family_with_response"] += 1
                     else:
                         funnel["closed_by_family_without_response_legacy"] += 1
+            elif not (ev.get("acknowledged_ts") or ev.get("acknowledged_by")):
+                # 未关闭且还没有①家属确认：列入超时未确认清单（只列事实，不推断原因）。
+                created_ts = float(ev.get("created_ts") or 0)
+                waited = round(max(0.0, now_ts - created_ts), 1) if created_ts else None
+                unconfirmed_items.append({
+                    "event_id": ev["event_id"],
+                    "event_type": ev["event_type"],
+                    "created_at": ev.get("created_at") or "",
+                    "notification_status": ev.get("notification_status") or "",
+                    "notify_attempts": int(ev.get("notify_attempts") or 0),
+                    "waited_seconds": waited,
+                    "overdue": bool(waited is not None
+                                    and waited > UNCONFIRMED_OVERDUE_S),
+                })
             if ev.get("unclaimed"):
                 unclaimed += 1
             rt = EventManager.response_times(ev)
@@ -150,6 +190,11 @@ def collect(db_path):
                 "整改后关闭的事件必须已记录②/③，可用 tools/event_timeline.py 逐条核对。"
                 % (funnel["closed_by_family"],
                    funnel["closed_by_family_without_response_legacy"]))
+        unconfirmed_items.sort(key=lambda x: x["waited_seconds"] or 0, reverse=True)
+        result["unconfirmed"]["unconfirmed_total"] = len(unconfirmed_items)
+        result["unconfirmed"]["overdue_total"] = sum(
+            1 for x in unconfirmed_items if x["overdue"])
+        result["unconfirmed"]["items"] = unconfirmed_items
         result["events_by_type"] = by_type
         result["events_by_status"] = by_status
         result["closed_events"] = closed
@@ -175,6 +220,7 @@ def collect(db_path):
         for k, vals in rt_vals.items():
             result["response_seconds"][k] = {
                 "samples": len(vals), "mean": _mean(vals), "median": _median(vals),
+                "p50": _percentile(vals, 0.50), "p95": _percentile(vals, 0.95),
             }
 
         if _table_exists(conn, "device_state"):
@@ -254,10 +300,24 @@ def format_text(r):
     for key, label in labels:
         v = r["response_seconds"].get(key) or {}
         if v.get("samples"):
-            lines.append("  %s：样本 %d ｜ 均值 %s ｜ 中位数 %s"
-                         % (label, v["samples"], v["mean"], v["median"]))
+            lines.append("  %s：样本 %d ｜ 均值 %s ｜ 中位数 %s ｜ P50 %s ｜ P95 %s"
+                         % (label, v["samples"], v["mean"], v["median"],
+                            v.get("p50"), v.get("p95")))
         else:
             lines.append("  %s：无样本" % label)
+    uc = r.get("unconfirmed") or {}
+    if uc:
+        lines.append("超时未确认（未关闭且未点①，阈值 >%ds）：%d 条 ｜ 超期 %d 条"
+                     % (uc.get("overdue_seconds", UNCONFIRMED_OVERDUE_S),
+                        uc.get("unconfirmed_total", 0), uc.get("overdue_total", 0)))
+        for it in (uc.get("items") or [])[:5]:
+            lines.append("  - %s %s 已等待 %ss（通知：%s，尝试 %d 次）%s"
+                         % (it["event_id"], it["event_type"], it["waited_seconds"],
+                            it["notification_status"], it["notify_attempts"],
+                            " ⚠超期" if it["overdue"] else ""))
+        if (uc.get("unconfirmed_total") or 0) > 5:
+            lines.append("  … 共 %d 条，完整清单见 --json"
+                         % uc["unconfirmed_total"])
     ci = r["checkin"]
     if ci:
         lines.append("主动确认：最近完成 %s ｜ 最近未完成 %s ｜ 连续未响应 %d 次"

@@ -23,6 +23,13 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(self.q.pending_count(), 1)
         self.assertIsNone(self.q.last_success())
         self.assertIn("本地已保存 1 条", self.q.dual_state()["text"])
+        # 断电耐久：WAL + synchronous=FULL
+        c = self.q._conn()
+        try:
+            self.assertEqual(c.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
+            self.assertEqual(c.execute("PRAGMA synchronous").fetchone()[0], 2)
+        finally:
+            c.close()
 
     def test_mark_sent_live(self):
         ev = self.q.enqueue("push", "x", original_ts=1000)

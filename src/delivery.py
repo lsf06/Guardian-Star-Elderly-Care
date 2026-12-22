@@ -53,10 +53,14 @@ class DeliveryQueue:
     def _conn(self):
         c = sqlite3.connect(self.db_path, timeout=5)
         c.row_factory = sqlite3.Row
+        c.execute("PRAGMA busy_timeout=5000")
+        # 与事件库同口径：WAL + synchronous=FULL，异常断电不丢已提交的投递记录。
+        c.execute("PRAGMA synchronous=FULL")
         return c
 
     def _init_db(self):
         c = self._conn()
+        c.execute("PRAGMA journal_mode=WAL")
         c.execute(
             """CREATE TABLE IF NOT EXISTS delivery_events (
                    id INTEGER PRIMARY KEY AUTOINCREMENT,

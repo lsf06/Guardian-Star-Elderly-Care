@@ -61,6 +61,9 @@ class EventManager:
         c = sqlite3.connect(self.db_path, timeout=5)
         c.row_factory = sqlite3.Row
         c.execute("PRAGMA busy_timeout=5000")
+        # 断电/整机掉电耐久：WAL 已在 _init_db 设为库级持久属性；
+        # synchronous=FULL 让每次 commit 都同步落盘，避免异常断电丢最近一条事件/状态。
+        c.execute("PRAGMA synchronous=FULL")
         return c
 
     def _init_db(self):

@@ -1,0 +1,14 @@
+[Unit]
+Description=Guardian Star - public endpoint health check (no token sent)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# 按本机用户名 lsf / 仓库路径 /home/lsf 写好；换用户或目录时改这里
+User=lsf
+EnvironmentFile=-/home/lsf/guardian.env
+ExecStart=/usr/bin/python3 /home/lsf/Guardian-Star-Elderly-Care/tools/public_health.py --quiet
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=30

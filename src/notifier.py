@@ -9,6 +9,7 @@
 notification_status = failed，本地会明确播报「通知未成功发送」。
 """
 import inspect
+import os
 import queue
 import threading
 import time
@@ -19,6 +20,19 @@ from event_manager import EVENT_TITLES
 # 避免断网很久后恢复时，把旧的求助提醒当成刚刚发生的新事件。
 # 与 delivery.RECOVERED_DELAY_S（20 秒）同口径。
 LATE_NOTIFY_S = 20.0
+
+
+def public_page_url():
+    """返回外网处理页入口（只取协议+主机，不含 token/查询串）；未配置或非 http(s) 返回空。"""
+    raw = (os.environ.get("GUARDIAN_PUBLIC_URL") or "").strip()
+    if not raw:
+        return ""
+    raw = raw.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+    if not raw.startswith(("https://", "http://")):
+        return ""
+    if len(raw) <= len("https://"):
+        return ""
+    return raw
 
 
 def event_message(ev, to_backup=False, backup_independent=True, late=False):
@@ -39,8 +53,13 @@ def event_message(ev, to_backup=False, backup_independent=True, late=False):
         body = "雷达较长时间未观测到老人且门未开，请语音确认老人是否安好（这是异常迹象，非跌倒判定）。"
     else:
         body = "设备当前故障，无法提供有效观测，请检查设备。"
-    return "%s%s【%s】%s %s（事件 %s）。处理结果请在家庭事件中心记录。" % (
+    text = "%s%s【%s】%s %s（事件 %s）。处理结果请在家庭事件中心记录。" % (
         prefix, late_prefix, title, ev["device_id"], body, ev["event_id"])
+    page = public_page_url()
+    if page:
+        # 只附不含 token 的入口；token 仍只放 ~/guardian.env，绝不写进推送/日志。
+        text += " 处理页入口（不含 token，需另配访问 token）：%s/。" % page
+    return text
 
 
 class EventNotifier:

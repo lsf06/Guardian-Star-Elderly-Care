@@ -71,9 +71,52 @@ fi
 echo "cpolar.service：active（已设开机自启 + 异常自动重启）。"
 
 # 3) 尝试识别公网地址（只查 HTTPS 地址，不读取令牌）
-URL="$(journalctl -u cpolar.service --no-pager -n 300 2>/dev/null | grep -oE 'https://[A-Za-z0-9.-]+\.cpolar\.(top|cn)' | tail -1 || true)"
-if [ -z "$URL" ]; then
-  URL="$(curl -fsS --max-time 3 http://127.0.0.1:9200/api/v1/tunnels 2>/dev/null | grep -oE 'https://[A-Za-z0-9.-]+\.cpolar\.(top|cn)' | head -1 || true)"
+extract_urls() { grep -oE 'https://[A-Za-z0-9.-]+\.cpolar\.(top|cn)' || true; }
+detect_url() {
+  local cand=""
+  cand="$(journalctl -u cpolar.service --no-pager -n 500 2>/dev/null | extract_urls | tail -1 || true)"
+  if [ -z "$cand" ]; then
+    local f
+    for f in /var/log/cpolar*.log /usr/local/etc/cpolar/*.log /tmp/cpolar*.log; do
+      [ -f "$f" ] || continue
+      cand="$(tail -n 300 "$f" 2>/dev/null | extract_urls | tail -1 || true)"
+      [ -n "$cand" ] && break
+    done
+  fi
+  if [ -z "$cand" ]; then
+    local ep
+    for ep in \
+      http://127.0.0.1:9200/api/v1/tunnels \
+      http://127.0.0.1:9200/api/v1/status \
+      http://127.0.0.1:9200/status \
+      http://127.0.0.1:4040/api/tunnels; do
+      cand="$(curl -fsS --max-time 3 "$ep" 2>/dev/null | extract_urls | head -1 || true)"
+      [ -n "$cand" ] && break
+    done
+  fi
+  if [ -z "$cand" ]; then
+    # 最后尝试 cpolar 自带状态命令（限时 5 秒，只取 URL，不打印配置）
+    cand="$(timeout 5 cpolar status 2>/dev/null | extract_urls | tail -1 || true)"
+  fi
+  printf '%s' "$cand"
+}
+url_is_live() {
+  [ -n "${1:-}" ] || return 1
+  local code
+  code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 6 "${1%/}/" 2>/dev/null || echo 000)"
+  [ "$code" = "401" ] || [ "$code" = "200" ] || [ "$code" = "403" ]
+}
+URL=""
+for i in 1 2 3 4 5 6; do
+  URL="$(detect_url)"
+  if [ -n "$URL" ] && url_is_live "$URL"; then
+    echo "已自动识别公网地址（外网可达）：$URL"
+    break
+  fi
+  [ "$i" -lt 6 ] && sleep 5
+done
+if [ -n "$URL" ] && ! url_is_live "$URL"; then
+  echo "已提取到候选地址 $URL，但外网暂不可达（隧道可能还在上线）；先写入配置，稍后用健康检查复验。"
 fi
 
 # 4) 把外网入口写入运行用户的 ~/guardian.env（供菜单 2/8 显示）
@@ -88,6 +131,27 @@ if [ -n "$URL" ] && [ -f "$ENVFILE" ]; then
   chmod 600 "$TMPE" 2>/dev/null || true
   mv "$TMPE" "$ENVFILE"
   echo "已把外网入口写入 $ENVFILE 的 GUARDIAN_PUBLIC_URL（菜单 2/8 会显示）。"
+fi
+
+# 5) 安装/启用外网健康检查 timer（每 15 分钟探活根路径 401；只写 journal，不发送/读取 token）
+HEALTH_SVC="$ROOT/deploy/guardian-public-health.service"
+HEALTH_TMR="$ROOT/deploy/guardian-public-health.timer"
+if [ -f "$HEALTH_SVC" ] && [ -f "$HEALTH_TMR" ]; then
+  mkdir -p /etc/systemd/system
+  sed -e "s|/home/lsf/Guardian-Star-Elderly-Care|$ROOT|g" \
+      -e "s|/home/lsf/guardian.env|${ENVFILE}|g" \
+      -e "s|^User=lsf$|User=${TARGET_USER}|" \
+      "$HEALTH_SVC" > /etc/systemd/system/guardian-public-health.service
+  cp -f "$HEALTH_TMR" /etc/systemd/system/guardian-public-health.timer
+  chmod 644 /etc/systemd/system/guardian-public-health.service /etc/systemd/system/guardian-public-health.timer
+  systemctl daemon-reload
+  if systemctl enable --now guardian-public-health.timer >/dev/null 2>&1; then
+    echo "外网健康检查 timer 已启用：systemctl list-timers guardian-public-health.timer"
+    echo "  失败查看：sudo journalctl -u guardian-public-health.service -n 20 --no-pager"
+  else
+    echo "提示：外网健康检查 timer 未能自动启用，可手动执行："
+    echo "  sudo systemctl enable --now guardian-public-health.timer"
+  fi
 fi
 
 line

@@ -10,6 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -195,6 +196,15 @@ class TestVerifyAbHelpers(unittest.TestCase):
               "device_id": "客厅设备", "event_id": "EV-X"}
         direct = notifier.event_message(ev, late=True)
         self.assertEqual(verify_ab.expected_resend_text(ev, True), direct)
+        # 附外网处理页入口时只带协议+主机，不带 query/token
+        with mock.patch.dict(os.environ, {"GUARDIAN_PUBLIC_URL": ""}):
+            self.assertNotIn("处理页入口", notifier.event_message(ev))
+        with mock.patch.dict(os.environ, {
+                "GUARDIAN_PUBLIC_URL": "https://example.cpolar.top/?token=SHOULD_NOT_LEAK#x"}):
+            msg = notifier.event_message(ev)
+            self.assertIn("处理页入口（不含 token，需另配访问 token）：https://example.cpolar.top/。", msg)
+            self.assertNotIn("SHOULD_NOT_LEAK", msg)
+            self.assertNotIn("token=", msg)
 
     def test_test_a_flow_with_stubbed_network(self):
         """桩掉 iptables，模拟按红键→断网失败→恢复→≤60s补发，验证 test_a 判定逻辑。"""
@@ -290,6 +300,52 @@ class TestHelperAndDeployScripts(unittest.TestCase):
         # 不把配置文件原样打印出来
         self.assertNotIn("cat \"$CONF\"", s)
         self.assertNotIn("cat $CONF", s)
+        # 自动识别地址（多来源 + 可达性校验 + 重试）与健康检查 timer 安装
+        self.assertIn("detect_url()", s)
+        self.assertIn("url_is_live()", s)
+        self.assertIn("guardian-public-health.timer", s)
+        timer = self._read("deploy/guardian-public-health.timer")
+        self.assertIn("OnUnitActiveSec=15min", timer)
+        self.assertIn("Unit=guardian-public-health.service", timer)
+        svc = self._read("deploy/guardian-public-health.service")
+        self.assertIn("tools/public_health.py --quiet", svc)
+        # 健康检查工具：只探根路径、401=正常、不带 token；env 读取只取 GUARDIAN_PUBLIC_URL
+        health = _load("tools/public_health.py", "tool_public_health")
+        self.assertEqual(health._clean_url("https://x.cpolar.top/?token=abc"), "https://x.cpolar.top")
+        self.assertEqual(health._clean_url("ftp://x"), "")
+        with tempfile.TemporaryDirectory() as d:
+            envp = os.path.join(d, "guardian.env")
+            with open(envp, "w", encoding="utf-8") as f:
+                f.write("GUARDIAN_PUBLIC_URL=https://health.example.cpolar.top/\nTOKEN=secret\n")
+            from unittest import mock
+            with mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("GUARDIAN_PUBLIC_URL", None)
+                self.assertEqual(health.read_env_url(envp), "https://health.example.cpolar.top")
+        # 本地起一个返回 401 的假服务验证 check()
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        class _H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(401)
+                self.end_headers()
+            def log_message(self, *a):
+                pass
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _H)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            ok, code, err = health.check("http://127.0.0.1:%d" % srv.server_address[1],
+                                         timeout=3, expect=401)
+            self.assertTrue(ok)
+            self.assertEqual(code, 401)
+            self.assertEqual(err, "")
+            ok2, code2, err2 = health.check("http://127.0.0.1:%d" % srv.server_address[1],
+                                            timeout=3, expect=200)
+            self.assertFalse(ok2)
+            self.assertEqual(code2, 401)
+            self.assertIn("期望 HTTP 200", err2)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

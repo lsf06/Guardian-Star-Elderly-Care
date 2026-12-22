@@ -378,6 +378,12 @@ class MetricsTest(unittest.TestCase):
         self.assertEqual(r["events_total"], 0)
         self.assertIsNone(r["notification"]["event_notify_rate"])
         self.assertIn("无样本", self.metrics.format_text(r))
+        c = sqlite3.connect(self.db)
+        try:
+            self.assertEqual(c.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
+            self.assertEqual(c.execute("PRAGMA synchronous").fetchone()[0], 2)  # FULL
+        finally:
+            c.close()
 
     def test_metrics_rates_and_response_times(self):
         em = event_manager.EventManager(self.db)
@@ -428,6 +434,23 @@ class MetricsTest(unittest.TestCase):
         self.assertIn("无人认领率", txt)
         self.assertIn("通知", txt)
         self.assertEqual(rt["handled_to_close"]["mean"], 18.0)
+        # 分位数（P50/P95）
+        self.assertEqual(rt["notified_to_ack"]["p50"], 8.0)
+        self.assertEqual(rt["notified_to_ack"]["p95"], 8.0)
+        self.assertEqual(rt["created_to_notified"]["p50"], 1.5)
+        self.assertIn("P50", txt)
+        self.assertIn("P95", txt)
+        # 超时未确认清单：ev2 未关闭且从未点①，按过去时间 now 计算应超期
+        r2 = self.metrics.collect(em.db_path, now=2000.0 + 400.0)
+        uc = r2["unconfirmed"]
+        self.assertEqual(uc["unconfirmed_total"], 2)  # ev2 未关闭；ev3 也未关闭（只看未点①）
+        self.assertEqual(uc["overdue_total"], 1)       # 仅 ev2 等待 400s 超过 300s
+        self.assertEqual(uc["items"][0]["event_id"], ev2["event_id"])
+        self.assertEqual(uc["items"][0]["waited_seconds"], 400.0)
+        self.assertTrue(uc["items"][0]["overdue"])
+        txt2 = self.metrics.format_text(r2)
+        self.assertIn("超时未确认", txt2)
+        self.assertIn("⚠超期", txt2)
 
     def test_funnel_separates_three_stages_and_system_close(self):
         em = event_manager.EventManager(self.db)
