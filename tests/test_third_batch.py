@@ -6,6 +6,7 @@
 import importlib.util
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -292,7 +293,7 @@ class UnclaimedReminderTest(unittest.TestCase):
 
         self.em.acknowledge(eid, by="主联系人", ts=2600.0)
         self.em.start_contact(eid, ts=2600.5)
-        self.em.close_event(eid, "联系老人", ts=2601.0)
+        self.em.close_event(eid, "联系老人", note="已联系老人", ts=2601.0)
         self.assertEqual(rem.due_events(now=3000.0), [])
         self.assertEqual(rem._last, {})
 
@@ -384,7 +385,7 @@ class MetricsTest(unittest.TestCase):
         em.mark_notify_result(ev1["event_id"], True, ts=1002.0)
         em.acknowledge(ev1["event_id"], by="主联系人", ts=1010.0)
         em.start_contact(ev1["event_id"], ts=1012.0)
-        em.close_event(ev1["event_id"], "联系老人", ts=1030.0)
+        em.close_event(ev1["event_id"], "联系老人", note="老人安好", ts=1030.0)
 
         ev2 = em.create_event("checkin_missed", ts=2000.0)
         em.mark_notify_result(ev2["event_id"], False, error="offline", ts=2002.0)
@@ -442,7 +443,8 @@ class MetricsTest(unittest.TestCase):
         em.mark_notify_result(ev3["event_id"], True, ts=3001.0)
         em.acknowledge(ev3["event_id"], by="主联系人", ts=3002.0)
         em.start_contact(ev3["event_id"], ts=3003.0)
-        em.close_event(ev3["event_id"], "联系老人", ts=3010.0, closed_by="主联系人")
+        em.close_event(ev3["event_id"], "联系老人", note="老人安好",
+                      ts=3010.0, closed_by="主联系人")
         # 系统自动关闭单列
         em.create_event("device_fault", ts=4000.0)
         em.resolve_device_fault(4010.0)
@@ -459,6 +461,46 @@ class MetricsTest(unittest.TestCase):
         self.assertIn("三阶段漏斗", txt)
         self.assertIn("≠家属已读", txt)
         self.assertIn("联系/前往→关闭", txt)
+        self.assertEqual(f["closed_by_family_with_response"], 1)
+        self.assertEqual(f["closed_by_family_without_response_legacy"], 0)
+        self.assertFalse(any("历史数据" in n for n in r["notes"]))
+
+    def test_funnel_marks_legacy_family_closed_without_response(self):
+        """12-21 强制顺序前的老数据：只点①就关闭、没有②/③时间戳，要单独计数并说明。"""
+        em = event_manager.EventManager(self.db)
+        ev = em.create_event("sos", ts=1000.0)
+        eid = ev["event_id"]
+        em.mark_notify_result(eid, True, ts=1001.0)
+        # 绕过新流程的强制校验，直接写入旧流程的关闭状态
+        conn = sqlite3.connect(self.db)
+        conn.execute(
+            "UPDATE events SET event_status='closed', acknowledged_by='主联系人', "
+            "acknowledged_at='1970-01-01T08:16:50', acknowledged_ts=1010.0, "
+            "action_taken='联系老人', action_note='', closed_by='主联系人', "
+            "closed_at='1970-01-01T08:17:00', closed_ts=1020.0 WHERE event_id=?",
+            (eid,))
+        conn.commit()
+        conn.close()
+        r = self.metrics.collect(self.db)
+        f = r["funnel"]
+        self.assertEqual(f["closed_by_family"], 1)
+        self.assertEqual(f["closed_by_family_with_response"], 0)
+        self.assertEqual(f["closed_by_family_without_response_legacy"], 1)
+        self.assertTrue(any("历史数据" in n for n in r["notes"]))
+        txt = self.metrics.format_text(r)
+        self.assertIn("旧流程无②/③ 1", txt)
+        self.assertIn("历史数据", txt)
+        # 新流程关闭一定带②/③：同一库里再按新流程关一条，完整计数加一、旧数据计数不变
+        ev2 = em.create_event("sos", ts=2000.0)
+        em.mark_notify_result(ev2["event_id"], True, ts=2001.0)
+        em.acknowledge(ev2["event_id"], by="主联系人", ts=2002.0)
+        em.start_contact(ev2["event_id"], ts=2003.0)
+        em.close_event(ev2["event_id"], "联系老人", note="老人安好",
+                       ts=2010.0, closed_by="主联系人")
+        f2 = self.metrics.collect(self.db)["funnel"]
+        self.assertEqual(f2["closed_by_family"], 2)
+        self.assertEqual(f2["closed_by_family_with_response"], 1)
+        self.assertEqual(f2["closed_by_family_without_response_legacy"], 1)
 
     def test_metrics_cli_json(self):
         import subprocess

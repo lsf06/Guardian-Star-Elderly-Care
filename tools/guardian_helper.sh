@@ -67,10 +67,16 @@ block443() {
   echo "  2) 保持 443 仍阻断，回到整机窗口按 Ctrl+C 停掉整机（模拟重启；或用菜单 6 的 systemd 则 sudo reboot）。"
   echo "  3) 重新启动整机，启动日志应出现：[EVENT] 恢复未关闭事件 1 条：EV-..."
   echo "  4) 现在按回车解除 443 阻断（模拟恢复联网）。"
-  echo "     整机通知失败重试退避 20 → 40 → 60 秒封顶（--notify-retry-max 默认 60），"
-  echo "     恢复联网后最多约 60 秒内应看到补发成功日志（原事件仍是同一个 EV-...，不新建）。"
+  echo "     整机重试退避 20 → 40 → 59 秒封顶（--notify-retry 20，--notify-retry-max 60，--notify-scan 1），"
+  echo "     恢复联网后 ≤60 秒内应看到补发成功日志（原事件仍是同一个 EV-...，不新建）；"
+  echo "     补发的微信文案开头带【补发｜原始时间 HH:MM，非实时】，不会冒充实时提醒。"
   echo "  5) 留证：bash 里运行 python3 tools/event_timeline.py --limit 3"
   echo "     核对 创建/平台已受理/家属已确认/响应/关闭 各阶段时间分开记录。"
+  echo "  补测 A（不重启、只恢复网络）：新按一次红键 → 等失败后【不重启】，回车解除阻断，"
+  echo "     等 ≤60 秒应自动补发成功（退避 20 → 40 → 59 秒封顶，扫描 1 秒）。"
+  echo "  补测 B（补发成功后再次重启不重复）：补发成功后把整机重启一次，"
+  echo "     等 30 秒后微信不应再收到同一条提醒（同一 event_id 已送达不再发送）。"
+  echo "  注：④ 关闭事件时处理动作与处理结果说明均必填（后端校验）。"
   pause
   $SUDO iptables -D OUTPUT -p tcp --dport 443 -j REJECT
   echo "已解除阻断。当前 OUTPUT 里剩余的 REJECT："

@@ -9,7 +9,8 @@
   - 阶段0 设备通知：推送平台已受理（notification_status=sent，不等于家属已读）；
   - 阶段1 家属确认：点「① 我已收到通知」写入 acknowledged_by/acknowledged_at；
   - 阶段2 响应动作：点「② 我正在联系老人」或「③ 我正在前往/已联系其他帮助人员」写入 contacted_at / enroute_at；
-  - 阶段3 完成处理：点「④ 已确认处理结果」必须已点①且已点②或③，并填写处理动作（action_taken）。
+  - 阶段3 完成处理：点「④ 已确认处理结果」必须已点①且已点②或③，并填写处理动作（action_taken）
+    与处理结果说明（action_note，均非空）。
   - 后端同样强制校验：仅点已收到、或没记录②/③，都拒绝关闭事件。
   - 事件与设备端共用同一个 SQLite 事件库（data/guardian_events.db）。
   - 默认只监听 127.0.0.1；要让同一局域网里的手机访问，显式 --host 0.0.0.0 并设 --token；
@@ -73,7 +74,8 @@ PAGE = r"""<!doctype html>
 <div class="hint">
   说明：三阶段分别记录，互不替代 ——「平台已受理」≠ 家属已读；「① 我已收到通知」≠ 已联系老人；
   「② 联系老人 / ③ 前往或已联系其他帮助人员」记录了实际响应；「④ 已确认处理结果」才算关闭。
-  必须按 ① →（② 或 ③）→ ④ 的顺序操作：只点已收到、或没点②/③，后端会拒绝关闭。
+  必须按 ① →（② 或 ③）→ ④ 的顺序操作：只点已收到、或没点②/③，后端会拒绝关闭；
+  ④ 的处理动作和「处理结果说明」都必填（例如 联系老人 + 老人已接电话，表示安好）。
   主联系人超时未认领会自动通知备用联系人；仍无人认领会标记「无人认领」，事件保持待处理。
   设备心跳超时只表示设备可能断电或断网，不等于老人异常。
 </div>
@@ -109,10 +111,13 @@ async function act(id, action) {
   if (action === 'ack') {
     body = {};
   } else if (action === 'close') {
-    const act = prompt('已确认的处理动作（必填）：例如 联系老人 / 前往查看 / 已联系其他帮助人员 / 其他（需先点②或③记录响应）', '联系老人');
+    const act = prompt('已确认的处理动作（必填）：例如 联系老人 / 前往查看 / 已联系其他帮助人员 / 其他（需先点②或③记录响应）', '');
     if (act === null) return;
-    const note = prompt('处理结果说明（可选）：例如 老人已接电话，表示安好', '') || '';
-    body = {action_taken: act, note: note};
+    if (!act.trim()) { alert('处理动作不能为空，请填写实际采取的动作'); return; }
+    const note = prompt('处理结果说明（必填）：例如 老人已接电话，表示安好', '');
+    if (note === null) return;
+    if (!note.trim()) { alert('处理结果说明不能为空，请填写联系/处理后的结果'); return; }
+    body = {action_taken: act.trim(), note: note.trim()};
   }
   const r = await api('/api/events/' + encodeURIComponent(id) + '/' + action, body);
   if (!r.ok) { alert('操作失败：' + (r.error || '未知错误')); }

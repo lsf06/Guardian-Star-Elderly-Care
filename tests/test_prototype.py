@@ -77,6 +77,11 @@ class EventManagerTest(unittest.TestCase):
         self.assertEqual(cur["action_taken"], "联系老人")
         cur = self.em.start_enroute(eid, ts=1007.0)
         self.assertEqual(cur["action_taken"], "前往/已联系其他帮助人员")
+        # ④ 处理结果说明必填：已点②/③但没填说明仍拒绝关闭
+        with self.assertRaises(ValueError):
+            self.em.close_event(eid, "前往查看", note="  ", ts=1020.0)
+        with self.assertRaises(ValueError):
+            self.em.close_event(eid, "前往查看", ts=1020.0)
         cur = self.em.close_event(eid, "前往查看并已联系其他帮助人员",
                                   note="老人已接电话，表示安好", ts=1030.0)
         self.assertEqual(cur["event_status"], "closed")
@@ -155,8 +160,34 @@ class NotificationTest(unittest.TestCase):
         self.assertIn("SOS 主动求助", text)
         self.assertIn("老人按下了红色求助键", text)
         self.assertIn(ev["event_id"], text)
+        self.assertNotIn("补发", text)
         backup = notifier.event_message(ev, to_backup=True)
         self.assertIn("备用联系人", backup)
+
+    def test_late_resend_message_marks_original_time(self):
+        ev = self.em.create_event("sos", device_id="客厅设备", ts=1000.0)
+        hhmm = ev["created_at"][11:16]
+        late = notifier.event_message(ev, late=True)
+        self.assertIn("补发", late)
+        self.assertIn(hhmm, late)
+        self.assertIn("非实时", late)
+        calls = []
+
+        def sender(text, event_id=None, to_backup=False):
+            calls.append(text)
+            return True
+
+        nt = notifier.EventNotifier(self.em, sender=sender)
+        # 2 秒内发出：正常提醒，不标补发
+        nt.send(ev["event_id"], ts=1002.0)
+        self.assertNotIn("补发", calls[-1])
+        # 超过 20 秒才发出：标记补发 + 原始时间
+        nt.send(ev["event_id"], ts=1000.0 + notifier.LATE_NOTIFY_S + 5)
+        self.assertIn("补发", calls[-1])
+        self.assertIn(hhmm, calls[-1])
+        # 备用联系人属于超时升级后的首次通知，不是补发
+        nt.send(ev["event_id"], to_backup=True, ts=2000.0)
+        self.assertNotIn("补发", calls[-1])
 
     def test_sos_offline_then_recover_resends(self):
         calls = []
@@ -318,7 +349,12 @@ class FamilyCenterTest(unittest.TestCase):
         code, data = self._req("/api/events/%s/enroute" % eid, {})
         self.assertEqual(code, 200)
         self.assertEqual(data["event"]["action_taken"], "前往/已联系其他帮助人员")
-        # ④ 已确认处理结果（必须有处理动作）
+        # ⑤ 处理结果说明必填：填了动作但说明为空仍拒绝
+        code, data = self._req("/api/events/%s/close" % eid,
+                               {"action_taken": "联系老人", "note": "  "})
+        self.assertEqual(code, 400)
+        self.assertIn("处理结果说明", data["error"])
+        # ④ 已确认处理结果（必须有处理动作 + 处理结果说明）
         code, data = self._req("/api/events/%s/close" % eid,
                                {"action_taken": "联系老人", "note": "老人已接电话，表示安好"})
         self.assertEqual(code, 200)

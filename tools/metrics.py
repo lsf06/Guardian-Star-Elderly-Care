@@ -12,6 +12,7 @@
              → 家属已确认（acknowledged_ts，点① 我已收到通知）
              → 已记录响应（contacted_ts 或 enroute_ts，点② 联系老人 / ③ 前往或已联系他人）
              → 已关闭（人工/家属关闭 closed_by≠system；系统自动关闭单列）
+       家属关闭再细分：含②/③响应时间戳（完整流程）与无②/③（2026-12-21 强制顺序前的历史数据）
   - 响应时间：来自事件时间戳差值，缺失步骤不计入、不估算
 
 用法：
@@ -82,6 +83,8 @@ def collect(db_path):
             "family_acknowledged": 0,
             "responded": 0,
             "closed_by_family": 0,
+            "closed_by_family_with_response": 0,
+            "closed_by_family_without_response_legacy": 0,
             "closed_by_system": 0,
         },
         "response_seconds": {},
@@ -120,7 +123,8 @@ def collect(db_path):
                 funnel["platform_notified"] += 1
             if ev.get("acknowledged_ts") or ev.get("acknowledged_by"):
                 funnel["family_acknowledged"] += 1
-            if ev.get("contacted_ts") or ev.get("enroute_ts"):
+            has_response = bool(ev.get("contacted_ts") or ev.get("enroute_ts"))
+            if has_response:
                 funnel["responded"] += 1
             if ev["event_status"] == "closed":
                 closed += 1
@@ -128,6 +132,10 @@ def collect(db_path):
                     funnel["closed_by_system"] += 1
                 else:
                     funnel["closed_by_family"] += 1
+                    if has_response:
+                        funnel["closed_by_family_with_response"] += 1
+                    else:
+                        funnel["closed_by_family_without_response_legacy"] += 1
             if ev.get("unclaimed"):
                 unclaimed += 1
             rt = EventManager.response_times(ev)
@@ -135,6 +143,13 @@ def collect(db_path):
                 if rt.get(k) is not None:
                     rt_vals[k].append(rt[k])
         funnel["created"] = total
+        if funnel["closed_by_family_without_response_legacy"]:
+            result["notes"].append(
+                "家属关闭 %d 条中有 %d 条没有②/③响应时间戳：为 2026-12-21 强制 "
+                "①→②/③→④ 顺序前的历史数据（旧流程允许只点①后直接关闭）；"
+                "整改后关闭的事件必须已记录②/③，可用 tools/event_timeline.py 逐条核对。"
+                % (funnel["closed_by_family"],
+                   funnel["closed_by_family_without_response_legacy"]))
         result["events_by_type"] = by_type
         result["events_by_status"] = by_status
         result["closed_events"] = closed
@@ -218,9 +233,13 @@ def format_text(r):
     if f.get("created"):
         lines.append("三阶段漏斗（各阶段分别记录，不互相替代）：")
         lines.append("  已创建 %d ｜ 平台已受理 %d（≠家属已读）｜ 家属已确认① %d"
-                     " ｜ 已记录响应②/③ %d ｜ 家属关闭④ %d ｜ 系统自动关闭 %d"
+                     " ｜ 已记录响应②/③ %d ｜ 家属关闭④ %d（含②/③ %d，旧流程无②/③ %d）"
+                     " ｜ 系统自动关闭 %d"
                      % (f["created"], f["platform_notified"], f["family_acknowledged"],
-                        f["responded"], f["closed_by_family"], f["closed_by_system"]))
+                        f["responded"], f["closed_by_family"],
+                        f["closed_by_family_with_response"],
+                        f["closed_by_family_without_response_legacy"],
+                        f["closed_by_system"]))
     labels = [
         ("created_to_notified", "创建→平台受理"),
         ("notified_to_ack", "受理→认领"),

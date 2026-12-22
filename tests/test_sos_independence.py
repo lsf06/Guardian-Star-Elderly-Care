@@ -177,6 +177,68 @@ class GuardianMainHelperTest(unittest.TestCase):
         self.assertEqual(guardian_main.retry_delay(20, 20, max_delay=300.0), 300.0)
         self.assertEqual(guardian_main.retry_delay(20, 20, 60.0), 60.0)
 
+    def test_effective_retry_delay_caps_within_deadline(self):
+        # 扫描间隔 1 秒、封顶 60 秒：退避最多排到 59 秒，加上 ≤1 秒扫描 → 最坏 ≤60 秒
+        self.assertEqual(guardian_main.effective_retry_delay(1, 20), 20.0)
+        self.assertEqual(guardian_main.effective_retry_delay(2, 20), 40.0)
+        self.assertEqual(guardian_main.effective_retry_delay(3, 20), 59.0)
+        self.assertEqual(guardian_main.effective_retry_delay(20, 20), 59.0)
+        self.assertEqual(guardian_main.effective_retry_delay(20, 20, 60.0, 5.0), 55.0)
+        self.assertEqual(guardian_main.effective_retry_delay(20, 20, 60.0, 0.0), 60.0)
+
+    def test_no_restart_offline_recovery_resends_within_60s_not_repeated_after_restart(self):
+        """补测边界：不重启、仅恢复联网 → 退避补发 ≤60 秒；补发后再重启不重复。
+
+        用真实 EventManager + 网关判定的假时钟模拟主循环：每 1 秒扫描一次，
+        退避基数 20 秒、封顶 60 秒（与 guardian_main 默认一致）。
+        """
+        tmp = tempfile.mkdtemp(prefix="guardian_resend_")
+        db = os.path.join(tmp, "events.db")
+        em = event_manager.EventManager(db)
+        ev = em.create_event("sos", device_id="客厅设备", ts=0.0)
+        eid, orig_created = ev["event_id"], ev["created_at"]
+        em.mark_notify_result(eid, False, error="offline", ts=0.0)   # 断网首次失败
+        scan, base, cap = 1.0, 20.0, 60.0
+        network_up_at = 25.0
+        sent_at = []
+        success_at = None
+        for step in range(0, 121):
+            now = float(step) * scan
+            for pending in em.pending_notifications():
+                delay = guardian_main.effective_retry_delay(
+                    pending["notify_attempts"], base, cap, scan)
+                if now - pending["updated_ts"] >= delay:
+                    # 第 1 次（t=20）网络还没恢复；t=60 网络已恢复且是重试 → 补发成功
+                    ok = now >= network_up_at
+                    em.mark_notify_result(
+                        eid, ok, error="" if ok else "offline", ts=now)
+                    sent_at.append(now)
+                    if ok:
+                        success_at = now
+        self.assertIsNotNone(success_at)
+        self.assertLessEqual(success_at - network_up_at, 60.0)
+        self.assertEqual(sent_at, [20.0, 60.0])
+        # 恢复后已受理：事件状态推进，原始编号与原始时间未变
+        got = em.get_event(eid)
+        self.assertEqual(got["notification_status"], "sent")
+        self.assertEqual(got["event_status"], "pending_ack")
+        self.assertEqual(got["event_id"], eid)
+        self.assertEqual(got["created_at"], orig_created)
+
+        # 模拟重启：新实例读同一个库；启动时“待补发”筛选不应再挑中它
+        em2 = event_manager.EventManager(db)
+        self.assertEqual(em2.pending_notifications(), [])
+        restart_resubmit = [
+            e for e in em2.open_events()
+            if e["notification_status"] in ("pending", "failed", "retrying")]
+        self.assertEqual(restart_resubmit, [])
+
+        # 再模拟一次重启后立刻发生新一轮 tick：也不应把该事件重新提交出去
+        submitted = []
+        for e in em2.pending_notifications():
+            submitted.append(e["event_id"])
+        self.assertEqual(submitted, [])
+
 
 class DemoRadarTest(unittest.TestCase):
     def test_read_demo_radar_file(self):

@@ -36,6 +36,19 @@ class FamilyPageJsTest(unittest.TestCase):
         self.assertIn("≠ 家属已读", family_center.PAGE)
         self.assertIn("三阶段", family_center.__doc__)
 
+    def test_close_dialog_requires_action_and_result_note(self):
+        js = re.search(r"<script>(.*?)</script>", family_center.PAGE, re.S).group(1)
+        self.assertIn("处理结果说明（必填）", js)
+        self.assertIn("处理动作不能为空", js)
+        self.assertIn("处理结果说明不能为空", js)
+        # 处理动作不再预填“联系老人”，必须家属自己填写真实动作
+        self.assertIn("其他（需先点②或③记录响应）', '');", js)
+        self.assertNotIn("其他（需先点②或③记录响应）', '联系老人');", js)
+        # 后端校验：必须填写处理结果说明
+        self.assertIn("处理结果说明", family_center.__doc__)
+        with open(os.path.join(ROOT, "src", "event_manager.py"), encoding="utf-8") as f:
+            self.assertIn("必须填写处理结果说明", f.read())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

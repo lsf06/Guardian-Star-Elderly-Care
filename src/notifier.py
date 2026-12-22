@@ -11,11 +11,17 @@ notification_status = failed，本地会明确播报「通知未成功发送」�
 import inspect
 import queue
 import threading
+import time
 
 from event_manager import EVENT_TITLES
 
+# 事件创建后超过这个秒数才发给家属，就在文案里标「补发｜原始时间」，
+# 避免断网很久后恢复时，把旧的求助提醒当成刚刚发生的新事件。
+# 与 delivery.RECOVERED_DELAY_S（20 秒）同口径。
+LATE_NOTIFY_S = 20.0
 
-def event_message(ev, to_backup=False, backup_independent=True):
+
+def event_message(ev, to_backup=False, backup_independent=True, late=False):
     title = EVENT_TITLES.get(ev["event_type"], ev["event_type"])
     hhmm = ev["created_at"][11:16] if len(ev["created_at"]) >= 16 else ""
     if to_backup and backup_independent:
@@ -24,6 +30,7 @@ def event_message(ev, to_backup=False, backup_independent=True):
         prefix = "【备用联系人｜主联系人超时未认领｜未配置独立备用通道，经主通道重发】"
     else:
         prefix = ""
+    late_prefix = ("【补发｜原始时间 %s，非实时】" % (hhmm or "未知")) if late else ""
     if ev["event_type"] == "sos":
         body = "老人按下了红色求助键，请立即联系老人；如无应答请拨打 120。"
     elif ev["event_type"] == "checkin_missed":
@@ -32,8 +39,8 @@ def event_message(ev, to_backup=False, backup_independent=True):
         body = "雷达较长时间未观测到老人且门未开，请语音确认老人是否安好（这是异常迹象，非跌倒判定）。"
     else:
         body = "设备当前故障，无法提供有效观测，请检查设备。"
-    return "%s【%s】%s %s（事件 %s）。处理结果请在家庭事件中心记录。" % (
-        prefix, title, ev["device_id"], body, ev["event_id"])
+    return "%s%s【%s】%s %s（事件 %s）。处理结果请在家庭事件中心记录。" % (
+        prefix, late_prefix, title, ev["device_id"], body, ev["event_id"])
 
 
 class EventNotifier:
@@ -78,8 +85,13 @@ class EventNotifier:
         if ev is None or ev["event_status"] == "closed":
             return False, "event not found or closed"
         backup_independent = self._backup_independent() if to_backup else True
+        # 主通知超过 20 秒才发出 → 标记「补发｜原始时间」，不冒充实时；
+        # 备用联系人是超时升级后的首次通知，不是补发，不加此标记。
+        now_for_late = float(ts) if ts is not None else time.time()
+        late = bool((not to_backup) and ev["created_ts"]
+                    and (now_for_late - float(ev["created_ts"])) > LATE_NOTIFY_S)
         text = event_message(ev, to_backup=to_backup,
-                             backup_independent=backup_independent)
+                             backup_independent=backup_independent, late=late)
         notify_key = event_id if not to_backup else "%s#backup" % event_id
         try:
             ok = bool(self._call_sender(text, notify_key, to_backup=to_backup))

@@ -62,6 +62,17 @@ def retry_delay(attempts, base, max_delay=60.0):
     return min(max(0.0, float(base)) * (2 ** n), float(max_delay))
 
 
+def effective_retry_delay(attempts, base, max_delay=60.0, scan=1.0):
+    """实际安排重试的等待秒数：退避上限预留一次扫描粒度。
+
+    主循环不是连续查库，而是每 scan 秒检查一次；若退避正好顶到 max_delay，
+    最坏要到 max_delay + scan 才发出。这里把上限压到 max_delay - scan，
+    保证从恢复联网（或上一次失败）起，≤ max_delay 秒内一定发起下一次尝试。
+    """
+    d = retry_delay(attempts, base, max_delay)
+    return min(d, max(0.0, float(max_delay) - max(0.0, float(scan))))
+
+
 def read_demo_radar(path):
     """演示模式：读取模拟雷达控制文件。1=看到人，0=看不到人，读不到返回 None。"""
     try:
@@ -109,9 +120,11 @@ def main():
     ap.add_argument("--backup-timeout", type=float, default=600.0,
                     help="备用联系人超过多少秒仍未认领 -> 标记无人认领（不自动关闭）")
     ap.add_argument("--notify-retry", type=float, default=20.0,
-                    help="通知失败后多少次检查一次重试（断网恢复后补发）")
+                    help="通知失败重试退避基数（秒，默认 20 → 40 → 封顶；断网恢复后补发）")
     ap.add_argument("--notify-retry-max", type=float, default=60.0,
-                    help="通知失败重试退避上限（秒，默认 60：恢复联网后最多约 60 秒内自动补发）")
+                    help="通知失败重试退避上限（秒，默认 60：恢复联网后 ≤60 秒内自动补发）")
+    ap.add_argument("--notify-scan", type=float, default=1.0,
+                    help="每多少秒检查一次待补发通知（默认 1 秒；上限已预留该扫描粒度）")
     ap.add_argument("--unclaimed-remind", type=float, default=600.0,
                     help="无人认领事件每隔多少秒在本地再次语音提示（默认 600 秒）")
     ap.add_argument("--chat-mode", choices=["off", "text", "voice"], default="off",
@@ -457,19 +470,23 @@ def main():
             _announce(g, ser_ref.get("ser"), reminder_text(ev), "unclaimed",
                       interrupt=True, ser_lock=ser_lock)
 
-        # 通知失败/待发：按指数退避重试，断网恢复后补发
-        if now - last_retry >= args.notify_retry:
+        # 通知失败/待发：按指数退避重试，断网恢复后补发。
+        # 每 notify_scan 秒扫描一次；effective_retry_delay 把退避上限压掉一个扫描粒度，
+        # 保证恢复联网后 ≤ notify_retry_max 秒内发出（原实现扫描 20s + 封顶 60s 最坏 80s）。
+        if now - last_retry >= args.notify_scan:
             last_retry = now
             for ev in em.pending_notifications():
-                delay = retry_delay(ev["notify_attempts"], args.notify_retry,
-                                    args.notify_retry_max)
+                delay = effective_retry_delay(
+                    ev["notify_attempts"], args.notify_retry,
+                    args.notify_retry_max, args.notify_scan)
                 if now - ev["updated_ts"] >= delay:
                     worker.submit_event(
                         ev["event_id"],
                         to_backup=(ev["escalated_to"] == "backup"))
             for msg in em.pending_messages():
-                delay = retry_delay(msg["attempts"], args.notify_retry,
-                                    args.notify_retry_max)
+                delay = effective_retry_delay(
+                    msg["attempts"], args.notify_retry,
+                    args.notify_retry_max, args.notify_scan)
                 if now - msg["updated_ts"] >= delay:
                     worker.submit_message(msg["id"])
 

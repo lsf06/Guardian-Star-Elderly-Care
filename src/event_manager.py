@@ -6,7 +6,8 @@
   - 事件先落 SQLite，再谈通知；重启后未关闭事件仍可查、不丢。
   - 通知状态来自实际发送结果（pending / sent / failed / retrying），
     HTTP 受理 ≠ 家属确认；家属确认（acknowledged）≠ 事件关闭。
-  - 关闭事件必须有 action_taken（人工处理动作）；仅点"我已收到"不能关闭。
+  - 关闭事件必须有 action_taken（人工处理动作）和非空 action_note（处理结果说明）；
+    仅点"我已收到"不能关闭，只点②/③未填结果说明也不能关闭。
   - 主联系人超时未认领 -> 升级备用联系人；仍无人认领 -> 标记无人认领，不自动关闭。
 """
 import os
@@ -354,10 +355,14 @@ class EventManager:
 
     def close_event(self, event_id, action_taken, note="", ts=None, closed_by=""):
         """关闭事件。三阶段分别留痕：①已认领(acknowledged) → ②联系老人或③前往/其他帮助 → ④关闭。
-        必须已确认收到、已记录②或③的响应动作、且有非空 action_taken 才能关闭。"""
+        必须已确认收到、已记录②或③的响应动作、且有非空 action_taken 与非空 note
+        （处理结果说明）才能关闭。"""
         action_taken = (action_taken or "").strip()
         if not action_taken:
             raise ValueError("必须填写处理动作（action_taken）才能关闭事件")
+        note = (note or "").strip()
+        if not note:
+            raise ValueError("必须填写处理结果说明（note，例如：老人已接电话，表示安好）才能关闭事件")
         now = float(ts if ts is not None else time.time())
         c = self._conn()
         try:
@@ -375,7 +380,7 @@ class EventManager:
             c.execute(
                 "UPDATE events SET event_status='closed', action_taken=?, action_note=?, "
                 "closed_at=?, closed_ts=?, closed_by=?, updated_ts=? WHERE event_id=?",
-                (action_taken, (note or "").strip(), _iso(now), now,
+                (action_taken, note, _iso(now), now,
                  (closed_by or "").strip(), now, event_id),
             )
             c.commit()
