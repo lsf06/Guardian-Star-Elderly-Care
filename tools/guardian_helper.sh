@@ -131,12 +131,23 @@ tunnel_helper() {
   echo "  5) 手机关 Wi-Fi 用移动数据打开：https://显示的地址/?token=你的GUARDIAN_FAMILY_TOKEN"
   echo "     然后走一次 ①我已收到 → ②联系老人 或 ③前往 → ④关闭"
   echo "  6) 树莓派核对：python3 tools/event_timeline.py --limit 3；错 token 应返回 401"
-  echo "  后台常驻（可选）：先在 cpolar 后台删掉默认样例 ssh(22) 隧道，再 sudo systemctl enable --now cpolar，"
-  echo "  在后台「状态」页看公网地址；~/guardian.env 可加 GUARDIAN_PUBLIC_URL=https://该地址 便于本菜单显示。"
+  echo "  后台常驻（推荐，免每次开窗口）：直接在菜单 11 一键配置（删样例 ssh 隧道 + systemd 开机自启 + 写入外网地址）。"
+  echo "  也可手动：sudo bash deploy/setup_cpolar_daemon.sh；并在后台「状态」页看公网地址，"
+  echo "  ~/guardian.env 可加 GUARDIAN_PUBLIC_URL=https://该地址 便于本菜单显示。"
   echo "  备选（同样需注册）：樱花 frp / natapp / 花生壳 / frp+国内轻量云（详见 docs/从零到一实现步骤.md 4.8）。"
   echo "安全底线：GUARDIAN_FAMILY_TOKEN 已于 2026-12-21 21:41 轮换（如再暴露需重新生成）；不要把 8080 明文做路由器端口映射；"
   echo "  令牌只放 ~/guardian.env，不发群/不截图/不进文档。"
-  echo "状态：cpolar 3.3.12 免费档临时隧道 + 手机 5G 已真机通过（2026-12-21，EV-20261221-204834-CFB27B）；后台常驻/固定地址/其他穿透未做未实测。"
+  echo "状态：cpolar 3.3.12 免费档临时隧道 + 手机 5G 已真机通过（2026-12-21，EV-20261221-204834-CFB27B）；"
+  echo "  后台常驻脚本 deploy/setup_cpolar_daemon.sh 已写好（待真机执行）；免费档地址仍可能随重启变化，固定地址需付费/保留子域。"
+}
+
+setup_cpolar() {
+  line
+  echo "配置 cpolar 后台常驻：会改写 /usr/local/etc/cpolar/cpolar.yml（先自动备份），"
+  echo "删除默认样例 ssh(22) 隧道，启用 cpolar.service 开机自启，并尝试把公网地址写入 ~/guardian.env。"
+  echo "不打印配置内容与 authtoken。"
+  $SUDO bash "$ROOT/deploy/setup_cpolar_daemon.sh" || echo "配置未完成，请按上面提示处理。"
+  pause
 }
 
 check_rules() {
@@ -266,6 +277,7 @@ while true; do
   echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件各阶段时间）"
   echo "  9) 外网访问（国内穿透 cpolar/樱花 frp 等）步骤指引"
   echo " 10) 演示完恢复原样（停手动进程 → 清 443 → 启动 systemd → 校验 → 看最近事件）"
+  echo " 11) cpolar 后台常驻：删样例 ssh 隧道 + 开机自启 + 识别外网地址写入 ~/guardian.env"
   echo "  0) 退出"
   read -r -p "输入编号后回车: " choice
   case "${choice:-}" in
@@ -279,6 +291,7 @@ while true; do
     8) show_status ;;
     9) tunnel_helper ;;
     10) restore_normal ;;
+    11) setup_cpolar ;;
     0|q|Q) exit 0 ;;
     *) echo "无效编号：${choice:-}" ;;
   esac
