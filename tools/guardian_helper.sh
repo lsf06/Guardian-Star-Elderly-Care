@@ -126,19 +126,18 @@ tunnel_helper() {
   echo "  1) 浏览器打开 https://dashboard.cpolar.com 注册登录，在「验证」页复制 authtoken"
   echo "  2) 树莓派安装：curl -L https://www.cpolar.com/static/downloads/install-release-cpolar.sh | sudo bash"
   echo "  3) 认证：cpolar authtoken 你的authtoken（提示没权限就在前面加 sudo）"
-  echo "  4) 新开一个窗口开临时隧道（Ctrl+C 停止）：cpolar http 8080"
-  echo "     终端会显示 https://xxxx.cpolar.top 或 .cpolar.cn 地址（免费档地址会变化，以 Forwarding 行为准）"
-  echo "  5) 手机关 Wi-Fi 用移动数据打开：https://显示的地址/?token=你的GUARDIAN_FAMILY_TOKEN"
+  echo "  4) 菜单 11 一键配置后台常驻（删样例 ssh 隧道 + 开机自启 + 识别地址）"
+  echo "  5) 手机关 Wi-Fi 用移动数据打开：https://当前地址/?token=你的GUARDIAN_FAMILY_TOKEN（当前地址见 ~/guardian.env 或 python3 tools/public_health.py）"
   echo "     然后走一次 ①我已收到 → ②联系老人 或 ③前往 → ④关闭"
-  echo "  6) 树莓派核对：python3 tools/event_timeline.py --limit 3；错 token 应返回 401"
-  echo "  后台常驻（推荐，免每次开窗口）：直接在菜单 11 一键配置（删样例 ssh 隧道 + systemd 开机自启 + 写入外网地址）。"
-  echo "  也可手动：sudo bash deploy/setup_cpolar_daemon.sh；并在后台「状态」页看公网地址，"
-  echo "  ~/guardian.env 可加 GUARDIAN_PUBLIC_URL=https://该地址 便于本菜单显示。"
-  echo "  备选（同样需注册）：樱花 frp / natapp / 花生壳 / frp+国内轻量云（详见 docs/从零到一实现步骤.md 4.8）。"
+  echo "  6) 树莓派核对：python3 tools/event_timeline.py --limit 3；python3 tools/public_health.py 应输出 [OK] ... HTTP 401"
+  echo "  后台常驻（推荐）：菜单 11 或 sudo bash deploy/setup_cpolar_daemon.sh；另装 5 分钟地址自动同步与 15 分钟健康检查 timer（见手册 4.8 第 10–11 步）。"
+  echo "  地址变了不用手工改：deploy/cpolar_url_sync.py + guardian-cpolar-sync.timer 每 5 分钟读本机 9200 API 更新 ~/guardian.env（凭据在独立 ~/cpolar.env 600）。"
+  echo "  备选（未做未实测）：樱花 frp / natapp / 花生壳 / frp+国内轻量云（详见 docs/从零到一实现步骤.md 4.8）。"
   echo "安全底线：GUARDIAN_FAMILY_TOKEN 已于 2026-12-21 21:41 轮换（如再暴露需重新生成）；不要把 8080 明文做路由器端口映射；"
   echo "  令牌只放 ~/guardian.env，不发群/不截图/不进文档。"
-  echo "状态：cpolar 3.3.12 免费档临时隧道 + 手机 5G 已真机通过（2026-12-21，EV-20261221-204834-CFB27B）；"
-  echo "  后台常驻已于 2026-12-22 真机启用（deploy/setup_cpolar_daemon.sh，cpolar.service active，https://502467b6.r49.cpolar.top 外网 401/手机 5G 可用）；免费档地址仍可能随重启变化，固定地址需付费/保留子域。"
+  echo "状态（2026-12-23）：cpolar 免费档后台常驻（cpolar.service active + 开机自启）+ 地址自动同步真机通过（00:42）；"
+  echo "  当前地址以 ~/guardian.env 的 GUARDIAN_PUBLIC_URL 为准（免费档重启会变，已自动同步）；手机 5G 与 401 截图已留（12-22 23:45–46）；"
+  echo "  历史：2026-12-21 临时隧道 + 手机 5G 通过（EV-20261221-204834-CFB27B）；固定地址需付费/保留子域，未做。"
 }
 
 setup_cpolar() {
@@ -160,8 +159,9 @@ check_rules() {
       cleanup443
       echo "清除后剩余 REJECT："
       $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（已清干净）"
-      echo "如果刚才外网页面/微信推送因此中断：cpolar 窗口若还开着会自动恢复；"
-      echo "若 cpolar 已退出请重新运行 cpolar http 8080 获取地址；待补发通知会在下一轮重试自动补发。"
+      echo "如果刚才外网页面/微信推送因此中断：cpolar 已后台常驻，清除后通常自动恢复；"
+      echo "若外网入口仍异常：sudo systemctl restart cpolar.service，等 10 秒后 sudo systemctl start guardian-cpolar-sync.service 同步新地址；"
+      echo "待补发通知会在下一轮重试自动补发（≤60 秒）。"
     else
       echo "未清除。可稍后手动执行：sudo iptables -D OUTPUT -p tcp --dport 443 -j REJECT"
     fi
@@ -232,7 +232,7 @@ restore_normal() {
   python3 tools/event_timeline.py --limit 3 2>/dev/null || echo "  （还没有事件或读取失败）"
   echo ""
   echo "期望：两行 active、verify 末行 PASS、无残留 REJECT、事件 closed；手机刷新页面「设备在线」。"
-  echo "cpolar 临时隧道窗口若还开着，外网入口不受影响；关掉它只断外网，不影响局域网和微信。"
+  echo "cpolar 已是后台常驻服务（无需窗口）；清 443 后若外网入口异常，执行 sudo systemctl start guardian-cpolar-sync.service，并用 python3 tools/public_health.py 确认 [OK] 401。"
   pause
 }
 
@@ -277,7 +277,7 @@ while true; do
   echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件各阶段时间）"
   echo "  9) 外网访问（国内穿透 cpolar/樱花 frp 等）步骤指引"
   echo " 10) 演示完恢复原样（停手动进程 → 清 443 → 启动 systemd → 校验 → 看最近事件）"
-  echo " 11) cpolar 后台常驻：删样例 ssh 隧道 + 开机自启 + 识别外网地址写入 ~/guardian.env"
+  echo " 11) cpolar 后台常驻 + 地址自动同步：删样例 ssh 隧道 + 开机自启 + 每 5 分钟自动刷新 ~/guardian.env"
   echo "  0) 退出"
   read -r -p "输入编号后回车: " choice
   case "${choice:-}" in

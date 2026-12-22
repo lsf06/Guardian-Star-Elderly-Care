@@ -3,7 +3,7 @@
 """自动同步 cpolar 当前公网地址到 ~/guardian.env 的 GUARDIAN_PUBLIC_URL。
 
 为什么需要：
-  cpolar 免费档每次重开隧道地址会变（例如 502467b6 → 571be8bb → 69740821）。
+  cpolar 免费档每次重开隧道地址会变（例如 502467b6 → 571be8bb → 69740821 → 449c2913）。
   本脚本通过 cpolar 本机 Web UI API（http://127.0.0.1:9200）用你自己的
   cpolar 账号登录，读取在线隧道列表里的 https 地址，校验外网根路径返回 401
   后，原子更新 ~/guardian.env 的 GUARDIAN_PUBLIC_URL，并重启 guardian.service。
@@ -14,7 +14,7 @@
         CPOLAR_EMAIL=你的cpolar登录邮箱
         CPOLAR_PASSWORD=你的cpolar登录密码
         CPOLAR_TUNNEL_NAME=website   # 可选，默认 website
-  - 本脚本只请求 127.0.0.1:9200 与待验证的 https 地址（GET /，不带 token）。
+  - 本脚本只请求 127.0.0.1:9200 与要校验的 https 地址（GET /，不带 token）。
   - 若未配置 ~/cpolar.env，退出 0 并提示（定时器静默跳过），不会改任何配置。
 
 用法：

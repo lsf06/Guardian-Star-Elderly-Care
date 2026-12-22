@@ -15,8 +15,9 @@
   - 事件与设备端共用同一个 SQLite 事件库（data/guardian_events.db）。
   - 默认只监听 127.0.0.1；要让同一局域网里的手机访问，显式 --host 0.0.0.0 并设 --token；
     跨网络（老人与家属不在同一局域网）访问由 cpolar 内网穿透转发到本地 0.0.0.0:8080 并校验 token
-    （2026-12-21 临时隧道、2026-12-22 起后台常驻 cpolar.service，外网 401/手机 5G 可用）；免费档地址重启可能变，
-    固定地址未做；Tailscale 国内不可用已弃用；不要把 8080 做路由器端口映射。
+    （cpolar 免费档后台常驻 cpolar.service + 开机自启；2026-12-23 起地址由 deploy/cpolar_url_sync.py +
+    5 分钟 timer 自动同步，外网 401/手机 5G 可用）；免费档地址重启会变，固定地址未做；
+    Tailscale 国内不可用已弃用；不要把 8080 做路由器端口映射。
 """
 import argparse
 import json
