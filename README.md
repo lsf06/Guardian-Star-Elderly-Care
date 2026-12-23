@@ -236,7 +236,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 为什么这么定、哪些决定被推翻 | [docs/决策记录.md](docs/决策记录.md)（主入口在[飞书「02 决策」](https://gcnlyv9ufbc3.feishu.cn/wiki/U1ckwOiUUiy15lkUpu9c0A7ynRf)） |
 | 每个功能拿什么证明、哪些还没跑 | [docs/测试记录.md](docs/测试记录.md) |
 | 答辩怎么讲、被追问怎么答 | [docs/答辩问答.md](docs/答辩问答.md) / [docs/答辩稿_现场演示.md](docs/答辩稿_现场演示.md) |
-| 要买什么、怎么跟老师报 | [hardware/采购申请单.md](hardware/采购申请单.md) / [hardware/BOM.md](hardware/BOM.md) |
+| 要买什么、怎么跟老师报、BOM 交付清单 | [hardware/采购申请单.md](hardware/采购申请单.md) / [hardware/BOM.md](hardware/BOM.md) / [hardware/BOM清单_交付版.md](hardware/BOM清单_交付版.md) |
 | 期末样机 / 工厂打样文件 | [`prototype/README.md`](prototype/README.md) |
 | 85 秒演示视频的脚本、时间轴与边界 | [docs/视频脚本与说明_2026-12-20.md](docs/视频脚本与说明_2026-12-20.md) |
 | 多端展示共用的事实源文本 | [docs/多端同步源文本_2026-12-20.md](docs/多端同步源文本_2026-12-20.md) |
@@ -245,6 +245,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 采集当天打印，边测边填 | [docs/采集记录表.md](docs/采集记录表.md) |
 | 让家属在微信里收到通知 | [docs/微信推送配置.md](docs/微信推送配置.md) |
 | 老师批注 / 外部评审怎么回应 | [docs/评审意见核对_定位与全屋覆盖.md](docs/评审意见核对_定位与全屋覆盖.md) / [docs/工程风险与整改清单.md](docs/工程风险与整改清单.md) |
+| 课堂笔记与作业适用范围（4 项中第 2、3 项不用做） | [docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md](docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md) |
 | 协议对不对、市场和商业分析 | [docs/与官方文档核对_协议与参数.md](docs/与官方文档核对_协议与参数.md) / [docs/调研报告_第一轮.md](docs/调研报告_第一轮.md) / [docs/竞品清单.md](docs/竞品清单.md) / [docs/商业模式画布.md](docs/商业模式画布.md) |
 | 给老师看的飞书多维表格 | [Guardian-Star 智慧养老项目管理](https://gcnlyv9ufbc3.feishu.cn/base/JrX4b3srCaOi9qskFqScAMCPn7f)（云端已更新到 2026-12-23；说明见 [feishu/README_多维表格说明.md](feishu/README_多维表格说明.md)，本地 CSV 为 2026-12-23 云端导出快照（旧 11-04 快照另存 archive）） |
 
@@ -257,7 +258,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 ├── tools/            # 指标 metrics.py、三阶段时间线、软件长跑、外网探活 public_health.py、自动验证 verify_*.py 等
 ├── deploy/           # systemd 进程守护、cpolar 地址自动同步与探活 timer、部署脚本（2026-12-23 真机通过）
 ├── audio/            # 9 条 MeloTTS 普通话女声（16 kHz WAV；旧 m4a 存档）
-├── hardware/         # BOM、采购申请单、接线图
+├── hardware/         # BOM、采购申请单、接线图、BOM 清单交付版（老师作业第 1 项）
 ├── docs/             # 说明书、指标、决策、测试、答辩、审计与配图
 ├── data/             # schema 与合成样例（真实采集不入库）
 ├── demo/             # mock_run.mp4 演示录屏
