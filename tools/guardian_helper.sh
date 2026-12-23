@@ -130,7 +130,7 @@ tunnel_helper() {
   echo "  5) 手机关 Wi-Fi 用移动数据打开：https://当前地址/?token=你的GUARDIAN_FAMILY_TOKEN（当前地址见 ~/guardian.env 或 python3 tools/public_health.py）"
   echo "     然后走一次 ①我已收到 → ②联系老人 或 ③前往 → ④关闭"
   echo "  6) 树莓派核对：python3 tools/event_timeline.py --limit 3；python3 tools/public_health.py 应输出 [OK] ... HTTP 401"
-  echo "  后台常驻（推荐）：菜单 11 或 sudo bash deploy/setup_cpolar_daemon.sh；另装 5 分钟地址自动同步与 15 分钟健康检查 timer（见手册 4.8 第 10–11 步）。"
+  echo "  后台常驻（推荐）：菜单 11 或 sudo bash deploy/setup_cpolar_daemon.sh；另装 5 分钟地址自动同步与 15 分钟健康检查 timer（见手册 4.8）。"
   echo "  地址变了不用手工改：deploy/cpolar_url_sync.py + guardian-cpolar-sync.timer 每 5 分钟读本机 9200 API 更新 ~/guardian.env（凭据在独立 ~/cpolar.env 600）。"
   echo "  备选（未做未实测）：樱花 frp / natapp / 花生壳 / frp+国内轻量云（详见 docs/从零到一实现步骤.md 4.8）。"
   echo "安全底线：GUARDIAN_FAMILY_TOKEN 已于 2026-12-21 21:41 轮换（如再暴露需重新生成）；不要把 8080 明文做路由器端口映射；"
