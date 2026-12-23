@@ -245,7 +245,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 采集当天打印，边测边填 | [docs/采集记录表.md](docs/采集记录表.md) |
 | 让家属在微信里收到通知 | [docs/微信推送配置.md](docs/微信推送配置.md) |
 | 老师批注 / 外部评审怎么回应 | [docs/评审意见核对_定位与全屋覆盖.md](docs/评审意见核对_定位与全屋覆盖.md) / [docs/工程风险与整改清单.md](docs/工程风险与整改清单.md) |
-| 课堂笔记与作业适用范围（4 项中第 2、3 项不用做） | [docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md](docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md) |
+| 课堂笔记与课堂作业（BOM 清单已交、寒假华强北调研） | [docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md](docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md) |
 | 协议对不对、市场和商业分析 | [docs/与官方文档核对_协议与参数.md](docs/与官方文档核对_协议与参数.md) / [docs/调研报告_第一轮.md](docs/调研报告_第一轮.md) / [docs/竞品清单.md](docs/竞品清单.md) / [docs/商业模式画布.md](docs/商业模式画布.md) |
 | 给老师看的飞书多维表格 | [Guardian-Star 智慧养老项目管理](https://gcnlyv9ufbc3.feishu.cn/base/JrX4b3srCaOi9qskFqScAMCPn7f)（云端已更新到 2026-12-23；说明见 [feishu/README_多维表格说明.md](feishu/README_多维表格说明.md)，本地 CSV 为 2026-12-23 云端导出快照（旧 11-04 快照另存 archive）） |
 
