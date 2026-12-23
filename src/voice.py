@@ -252,7 +252,7 @@ def _push_channels(role="primary"):
        最多 3 条，且**必须实名**否则返回 code=905。任何微信都能收，
        是「卖给陌生家庭」唯一现成可行的路。
     ③ WXPUSHER_SPT / WXPUSHER_APPTOKEN —— WxPusher。免费、无需实名，
-       扫码即得 SPT（极简模式，一个 GET 请求）。同样任何微信都能收。
+       扫码即得 SPT（极简模式，POST /api/send/message/simple-push）。同样任何微信都能收。
        成功码是 code==1000（不是 200，容易写错）。
     ④ SERVERCHAN_SENDKEY —— Server酱。免费只有 5 条/天，够测试不够日常，
        仅作最后兜底。

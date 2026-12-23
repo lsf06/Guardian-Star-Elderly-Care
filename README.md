@@ -25,7 +25,7 @@
 - **雷达异常迹象询问（P1 辅助）**：LD2410C 雷达发现「原本可见，现在不可观测」且门未开，先语音询问；它只是异常迹象，不是危险检测，验证后启用。
 - **设备故障（P0）**：断网 / 断流 / 重启后如实记录并恢复；5 s 无帧判 FAULT（设备不可观测），不与「目标不可观测」合并。
 - **家属通知**：企业微信群机器人 / WxPusher / PushPlus / Server酱，配几个发几个；支持 `GUARDIAN_BACKUP_*` 独立备用通道（未配置时回退主通道并在消息前缀明确标注，不冒充独立联系人）；不配就只打印，不假装送到。配法见 [docs/微信推送配置.md](docs/微信推送配置.md)。
-- **进程守护与运维**：`deploy/*.service` systemd 进程守护（2026-12-18 真机通过，重启后自动拉起）、`tools/soak_test.py` 软件长跑、`tools/metrics.py` 只读指标脚本（含三阶段漏斗，空库不编造比率）、`tools/event_timeline.py` 单事件三阶段时间线（只读）。
+- **进程守护与运维**：`deploy/*.service` systemd 进程守护（2026-12-18 真机通过，重启后自动拉起）、`tools/soak_test.py` 软件长跑、`tools/metrics.py` 只读指标脚本（含三阶段漏斗、P50/P95 与超时未确认清单，空库不编造比率）、`tools/event_timeline.py` 单事件三阶段时间线（只读）、`tools/public_health.py` + `deploy/guardian-public-health.timer` 外网 401 探活（每 15 分钟）、`deploy/cpolar_url_sync.py` + `deploy/guardian-cpolar-sync.timer` 免费档地址自动同步（每 5 分钟）、`tools/verify_family_flow.py` / `tools/verify_ab_resend.py` 三阶段与断网补发自动验证。
 - **明确不做**：自动跌倒识别、呼吸/心率监测、全屋覆盖、医疗建议、AI 陪聊（P2 可选扩展，移出第一代 MVP）。
 
 ### 第一代要回答的问题
@@ -254,8 +254,8 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 
 ```
 ├── src/              # 协议解析、状态机、演示、采集、推送与陪聊
-├── tools/            # 录音体检、临时 TTS、市场爬虫、绘图、指标脚本 metrics.py、软件长跑 soak_test.py
-├── deploy/           # systemd 进程守护文件与部署说明（2026-12-18 真机通过）
+├── tools/            # 指标 metrics.py、三阶段时间线、软件长跑、外网探活 public_health.py、自动验证 verify_*.py 等
+├── deploy/           # systemd 进程守护、cpolar 地址自动同步与探活 timer、部署脚本（2026-12-23 真机通过）
 ├── audio/            # 9 条 MeloTTS 普通话女声（16 kHz WAV；旧 m4a 存档）
 ├── hardware/         # BOM、采购申请单、接线图
 ├── docs/             # 说明书、指标、决策、测试、答辩、审计与配图
