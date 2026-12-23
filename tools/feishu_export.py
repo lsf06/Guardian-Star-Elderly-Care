@@ -19,7 +19,13 @@
 为什么不直接调用飞书 API：多维表格的建表接口需要 app_id / app_secret，
 拿到之后还得逐个字段声明类型，比在网页上点「导入 CSV」慢得多。
 这个脚本只负责把数据整理干净，导入那一步 30 秒就能点完。
+
+【历史脚本说明】本脚本用于 2026-11-04 初次生成 feishu/ 下 CSV；2026-11-09 起
+`tools/feishu_sync.py` 自动同步停用。2026-12-23 起 feishu/ 下 4 张 CSV 已改为从
+飞书云端表格（lark-cli base）直接导出的只读快照，字段以云端为准；本脚本保留作
+建表/迁移参考，日常改表请直接在飞书网页或 lark-cli 里操作后重新导出。
 """
+
 from __future__ import annotations
 
 import csv
