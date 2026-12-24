@@ -61,7 +61,7 @@ bash deploy/verify_autostart.sh --restart-test
 ## 边界（必须如实说明）
 
 - `Restart=always` / `RestartSec=5` 只解决**进程退出**后的自动拉起；进程卡死、树莓派断电、SD 卡损坏、网络中断都不会被它修复。硬件看门狗（`watchdog` 设备 / 外部看门狗）**未实现、未配置**。
-- `verify_autostart.sh` 只验证 systemd 配置与进程状态（enabled/active/本次开机后启动、环境文件权限、端口监听），不验证硬件链路；脚本已在真机运行并通过（等待端口最多 3 秒的补丁已合入）。**手动跑 `guardian_main.py` / 演示模式前必须先 `sudo systemctl stop guardian.service family-center.service`**，否则会抢串口和 8080。
+- `verify_autostart.sh` 只验证 systemd 配置与进程状态（enabled/active/本次开机后启动、环境文件权限、端口监听），不验证硬件链路；脚本已在真机运行并通过（等待端口最多 3 秒的补丁已合入）。**“本次开机后启动”看 `ActiveEnterTimestampMonotonic`（单调时钟），不要用墙钟比 `uptime -s`：树莓派无 RTC，开机 NTP 跳时会让先启动的 `family-center.service` 被误判“早于本次开机”（2026-12-24 已修）。** **手动跑 `guardian_main.py` / 演示模式前必须先 `sudo systemctl stop guardian.service family-center.service`**，否则会抢串口和 8080。
 - 设备端事件、`boot_count` 与心跳写入 SQLite，重启后仍可查；但 systemd 拉起次数本身不进入事件账本。
 - 家属端对外监听（`--host 0.0.0.0`）必须设置 token，否则程序拒绝启动。
 - 推送 token / webhook 只放 `guardian.env`，不要写进仓库、unit 文件或日志。

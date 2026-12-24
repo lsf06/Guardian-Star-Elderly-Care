@@ -86,31 +86,22 @@ check_service() {
     fail "$svc 未在运行（当前：${active:-unknown}，MainPID=${pid:-0}；看 journalctl -u $svc -n 50）"
   fi
 
-  boot_str="$(uptime -s 2>/dev/null || true)"
-  raw="$(systemctl show -p ActiveEnterTimestamp --value --timestamp=unix "$svc" 2>/dev/null || true)"
-  start_ts=""
-  case "$raw" in
-    @*) start_ts="${raw#@}"; start_ts="${start_ts%%.*}" ;;
+  # 用单调时钟（自本次开机起的微秒数）判断是否本次开机后启动。
+  # 树莓派没有 RTC，刚开机 NTP 校时会把墙钟跳一大步；先启动的服务（常是
+  # family-center）墙钟时间戳会停在旧时间，与 uptime -s 比对会误报“早于本次开机”。
+  mono="$(systemctl show -p ActiveEnterTimestampMonotonic --value "$svc" 2>/dev/null || true)"
+  started="$(systemctl show -p ActiveEnterTimestamp --value "$svc" 2>/dev/null || true)"
+  case "$mono" in
+    ''|*[!0-9]*) mono="" ;;
   esac
-  started=""
-  if [ -z "$start_ts" ]; then
-    started="$(systemctl show -p ActiveEnterTimestamp --value "$svc" 2>/dev/null || true)"
-    if [ -n "$started" ]; then
-      start_ts="$(date -d "$started" +%s 2>/dev/null || true)"
-    fi
-  fi
-  boot_ts=""
-  if [ -n "$boot_str" ]; then
-    boot_ts="$(date -d "$boot_str" +%s 2>/dev/null || true)"
-  fi
-  if [ -n "$start_ts" ] && [ -n "$boot_ts" ]; then
-    if [ "$start_ts" -ge "$((boot_ts - 2))" ]; then
-      pass "$svc 在本次开机后启动（$(date -d "@$start_ts" '+%H:%M:%S')）"
-    else
-      fail "$svc 启动时间早于本次开机（$(date -d "@$start_ts" '+%m-%d %H:%M:%S')）；请重启后再验证"
-    fi
+  if [ -n "$mono" ] && [ "$mono" -gt 0 ]; then
+    shown="$(date -d "$started" '+%H:%M:%S' 2>/dev/null || true)"
+    [ -n "$shown" ] || shown="$started"
+    pass "$svc 在本次开机后启动（${shown}）"
+  elif [ -n "$started" ]; then
+    fail "$svc 启动时间异常（${started}，单调时钟=${mono:-空}）；请重启后再验证"
   else
-    warn "$svc 无法比对开机时间（ActiveEnterTimestamp=${started:-$raw}），请 reboot 后重跑本脚本确认"
+    warn "$svc 无法判断启动时间（ActiveEnterTimestamp 与单调时钟均为空），请 reboot 后重跑本脚本确认"
   fi
 }
 
