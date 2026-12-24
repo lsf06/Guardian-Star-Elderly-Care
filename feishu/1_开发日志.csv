@@ -112,3 +112,9 @@
 12-23 晚 课堂作业口径：BOM 清单已交、寒假华强北调研,https://github.com/lsf06/Guardian-Star-Elderly-Care/commit/30f34f5,明天答辩照 `docs/答辩稿_现场演示.md` 速查页走；寒假本人到场执行华强北调研（加 ≥10 位老外微信并拍视频）。,老师 12-23 课堂布置的作业里，本组实际需交的是 BOM 清单与寒假调研两项；守护星全部为成品模块拼装、无需自研 PCB。,,2026-12-23T23:00:00.000+08:00,"- 确认本组课堂作业 2 项：① BOM 表清单已交（`hardware/BOM清单_交付版.md` + `.xlsx`）；② 寒假华强北调研寒假本人执行（准备包与记录表已交：`docs/华强北调研_寒假执行包.md` + `.xlsx`）
 - 仓库清理：`docs/课堂笔记_AI辅助硬件产品开发复盘_2026-12-23.md` 第四节改为本组 2 项作业；`hardware/BOM清单_交付版.md`、`docs/ESP32迁移指南.md`、`docs/华强北调研_寒假执行包.md`、`README.md`、`docs/README.md`、`docs/多端同步源文本_2026-12-20.md` §6.6、`feishu/README_多维表格说明.md` 同步清理
 - 飞书同步：决策记录 rev83、开发日志目录页 rev189、后续可选与第二阶段备选 rev49；4 张多维表格与本地 CSV 快照同步",,最终口径：本组课堂作业 2 项——BOM 表清单已交，寒假华强北调研寒假本人执行；答辩或回复老师照此说明。,reczz28p23qMoDoN
+12-24 答辩前完整彩排通过：音箱/外网401/红键 SOS ①→②→④ 闭环,https://github.com/lsf06/Guardian-Star-Elderly-Care/commit/cf936fa,答辩按 docs/答辩稿_现场演示.md 速查页走；答辩前不要重启/拔电树莓派（~/.asoundrc 会丢）；上台前跑一次 public_health.py 确认当前地址；寒假本人执行华强北调研,① 重启后 ~/.asoundrc 丢失，ALSA 默认回到 HDMI 报 Unknown error 524（12-21、12-23、12-24 多次）；② cpolar 免费档地址再次变化（2c0908df.r50 → cd088ce.r2），域名后缀 r50→r2,,2026-12-24T12:00:00.000+08:00,"- 答辩前完整彩排（真机；自动化测试沿用 109 项通过，无代码改动）
+- 声卡：~/.asoundrc 重启后丢失（aplay 报 Unknown error 524）；aplay -l 确认 USB 音箱 card 2（PCM2902）、USB 麦克风 card 3（C-Media）；重建 ~/.asoundrc（plughw:2,0/card 2）后 aplay audio/sos.wav 正常播报
+- 外网：10:35:46 python3 tools/public_health.py → [OK] https://cd088ce.r2.cpolar.cn/ -> HTTP 401（免费档地址由 2c0908df.r50 变为 r2 域）
+- 彩排：手机关 Wi-Fi 仅 5G 打开页面，按红键 → 音箱播报 → ①→②→④ 关闭；EV-20261224-103753-13D699 创建/平台受理 10:37:53（主通道 1 次成功）→ ① 10:38:02 → ②「联系老人」10:38:04 → ④ 10:38:18（说明「老人已接电话」），状态 closed
+- 启动项：12-23 23:46 重启后 verify_autostart.sh PASS（8 项通过，0 项警告），三服务 active
+- 文档：docs/测试记录.md 第 58 节、README、决策记录、排障日志；飞书决策/开发日志/彩排/数据/排障/手册同步",,"重建 ~/.asoundrc（card 2 → plughw:2,0）恢复播报；外网地址由 5 分钟 timer 自动同步，以 public_health.py 输出为准；按答辩稿完成手机 5G 页面 ①→②→④。详见 docs/测试记录.md 第 58 节",reczz28pE3thmXCN
