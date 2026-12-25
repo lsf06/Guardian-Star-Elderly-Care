@@ -360,6 +360,29 @@ class TestHelperAndDeployScripts(unittest.TestCase):
             self.assertFalse(sync.update_env_url(envp, "https://new.r49.cpolar.top"))
             self.assertEqual(open(envp, encoding="utf-8").read().count("GUARDIAN_PUBLIC_URL="), 1)
 
+    def test_restore_after_demo_script_is_one_command_safe(self):
+        s = self._read("tools/restore_after_demo.sh")
+        self.assertIn("systemctl stop guardian.service family-center.service", s)
+        self.assertIn('pkill -f "src/guardian_main.py"', s)
+        self.assertIn('pkill -f "src/family_center.py"', s)
+        self.assertIn("while $SUDO iptables -C OUTPUT -p tcp --dport 443 -j REJECT", s)
+        self.assertIn("systemctl start guardian.service family-center.service", s)
+        self.assertIn("bash deploy/verify_autostart.sh", s)
+        self.assertIn("env -u GUARDIAN_PUBLIC_URL python3 tools/public_health.py", s)
+        self.assertIn("tools/event_timeline.py --limit 3", s)
+        self.assertIn("event_status != 'closed'", s)
+        # 不打印 token、不自动关闭事件、不重启树莓派
+        self.assertNotIn("cat ~/guardian.env", s)
+        self.assertNotIn(". ~/guardian.env", s)
+        self.assertNotIn("GUARDIAN_FAMILY_TOKEN", s)
+        self.assertNotIn("WXPUSHER_SPT", s)
+        self.assertNotIn("reboot", s)
+        self.assertNotIn("close_event", s)
+        helper = self._read("tools/guardian_helper.sh")
+        self.assertIn('bash "$ROOT/tools/restore_after_demo.sh"', helper)
+        # 场景④ 输入全角冒号时自动转半角
+        self.assertIn('t="${t//：/:}"', helper)
+
     def test_setup_script_exists_and_safe(self):
         s = self._read("deploy/setup_cpolar_daemon.sh")
         self.assertIn("Restart=always", s)

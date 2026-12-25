@@ -18,7 +18,7 @@ pause() { read -r -p "按回车继续..." _; }
 
 start_guardian() {
   line
-  echo "提示：若 systemd 服务在跑，先 sudo systemctl stop guardian.service family-center.service；演示完用菜单 10 恢复原样。"
+  echo "提示：若 systemd 服务在跑，先 sudo systemctl stop guardian.service family-center.service；演示完用菜单 10 或 tools/restore_after_demo.sh 恢复原样。"
   echo "将启动整机（窗口保持开着；Ctrl+C 停止）"
   echo "参数：--door-open-level 0 --checkin-times 9:00,20:00"
   exec python3 src/guardian_main.py \
@@ -53,7 +53,9 @@ start_family() {
 
 checkin_test() {
   local t
-  read -r -p "输入点名时间 HH:MM（直接回车 = 自动设为当前时间 +1 分钟）: " t
+  read -r -p "输入点名时间 HH:MM（英文冒号；直接回车 = 自动设为当前时间 +1 分钟）: " t
+  t="${t//：/:}"
+  t="${t// /}"
   if [ -z "${t:-}" ]; then
     t="$(date -d '+1 minute' +%H:%M)"
   fi
@@ -208,32 +210,8 @@ capture_all() {
 
 restore_normal() {
   line
-  echo "演示完恢复原样：停手动进程 → 清 443 阻断 → 启动 systemd → 校验 → 看最近事件"
-  echo "手动窗口请先各自 Ctrl+C（没关也没关系，下面会按需清理）。"
-  pause
-  if [ "$(systemctl is-active guardian.service 2>/dev/null || true)" != "active" ]; then
-    pkill -f "src/guardian_main.py" 2>/dev/null || true
-  fi
-  if [ "$(systemctl is-active family-center.service 2>/dev/null || true)" != "active" ]; then
-    pkill -f "src/family_center.py" 2>/dev/null || true
-  fi
-  sleep 1
-  cleanup443
-  echo "OUTPUT 剩余 REJECT："
-  $SUDO iptables -nL OUTPUT | grep -n "REJECT" || echo "  无（干净）"
-  echo ""
-  $SUDO systemctl start guardian.service family-center.service || true
-  sleep 2
-  echo "服务状态（应为两行 active）："
-  systemctl is-active guardian.service family-center.service 2>/dev/null || true
-  echo ""
-  bash deploy/verify_autostart.sh || true
-  echo ""
-  echo "最近 3 条事件（状态应为 closed；未关闭的去页面按 ①→②/③→④ 关闭）："
-  python3 tools/event_timeline.py --limit 3 2>/dev/null || echo "  （还没有事件或读取失败）"
-  echo ""
-  echo "期望：两行 active、verify 末行 PASS、无残留 REJECT、事件 closed；手机刷新页面「设备在线」。"
-  echo "cpolar 已是后台常驻服务（无需窗口）；清 443 后若外网入口异常，执行 sudo systemctl start guardian-cpolar-sync.service，并用 python3 tools/public_health.py 确认 [OK] 401。"
+  echo "演示完恢复原样：调用 tools/restore_after_demo.sh（停手动进程 → 清 443 → 启 systemd → 校验 → 看事件）"
+  bash "$ROOT/tools/restore_after_demo.sh" || true
   pause
 }
 
@@ -270,14 +248,14 @@ while true; do
   echo "守护星常用操作菜单"
   echo "  1) 启动整机 guardian_main（前台，Ctrl+C 停止）"
   echo "  2) 启动家属端 family_center（前台，Ctrl+C 停止）"
-  echo "  3) 场景③ 定时平安确认：自动设 1 分钟后的时间启动整机（可手输 HH:MM）"
+  echo "  3) 场景④ 定时平安确认：自动设 1 分钟后的时间启动整机（可手输 HH:MM，直接回车=1 分钟后）"
   echo "  4) 场景② 断网测试（含重启/恢复联网补发）：阻断 443 → 按红键 → 重启整机 → 恢复网络等补发（退出自动解除阻断）"
   echo "  5) 检查并清除残留的 iptables 443 REJECT 规则（残留会导致微信推送发不出、外网页面打不开）"
   echo "  6) 安装并启用 systemd 开机自启 + 运行 verify_autostart.sh"
   echo "  7) 采集日：依次运行 empty/sit/moving/lie/exit/occlusion + sweep"
   echo "  8) 查看当前状态（IP / iptables / systemd / 最近 5 条事件各阶段时间）"
   echo "  9) 外网访问（国内穿透 cpolar/樱花 frp 等）步骤指引"
-  echo " 10) 演示完恢复原样（停手动进程 → 清 443 → 启动 systemd → 校验 → 看最近事件）"
+  echo " 10) 演示完恢复原样（一条命令脚本 tools/restore_after_demo.sh）"
   echo " 11) cpolar 后台常驻 + 地址自动同步：删样例 ssh 隧道 + 开机自启 + 每 5 分钟自动刷新 ~/guardian.env"
   echo "  0) 退出"
   read -r -p "输入编号后回车: " choice
