@@ -96,7 +96,7 @@ def check_audio() -> None:
 
 def check_model() -> None:
     """Vosk 模型是可选的，但装了就得能加载。默认目录可由环境变量覆盖。"""
-    want = os.environ.get("GUARDIAN_VOSK_MODEL", "vosk-model-small-cn-0.15")
+    want = os.environ.get("GUARDIAN_VOSK_MODEL", "vosk-model-small-cn-0.22")
     p = ROOT / want
     if p.is_dir():
         add(OK, f"Vosk 模型 {want}")

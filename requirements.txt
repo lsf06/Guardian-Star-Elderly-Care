@@ -6,8 +6,8 @@ pyserial>=3.5
 
 # 可选 1：离线中文语音识别（让老人用嘴说话，而不是键盘）
 #   pip3 install vosk --break-system-packages
-#   wget https://alphacephei.com/vosk/models/vosk-model-small-cn-0.15.zip
-#   unzip vosk-model-small-cn-0.15.zip      # 解压到仓库根目录
+#   wget https://alphacephei.com/vosk/models/vosk-model-small-cn-0.22.zip
+#   unzip vosk-model-small-cn-0.22.zip      # 解压到仓库根目录
 # 系统依赖：sudo apt install alsa-utils
 # 限制：5 秒定长录音、需相对安静、只对标准普通话有效。永不参与安全告警判定。
 # 录音设备用 GUARDIAN_MIC_DEV 指定（见 README「关于 AI 陪聊」）。

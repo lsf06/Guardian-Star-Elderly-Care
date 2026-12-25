@@ -3,13 +3,16 @@
 
 均为本地离线测试，不连树莓派、不真的操作 iptables/systemctl。
 """
+import contextlib
 import importlib.util
+import io
 import os
 import sys
 import tempfile
 import threading
 import time
 import unittest
+import urllib.request
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -141,6 +144,35 @@ class TestVerifyFamilyFlow(unittest.TestCase):
         joined = "\n".join(lines)
         self.assertIn("结果说明留空被拒绝（后端 400）", joined)
         self.assertIn("三阶段时间与处理动作/说明分别落库", joined)
+
+        # 访问日志脱敏：?token=... 不得明文写进 stderr/journal
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with urllib.request.urlopen(self.base + "/?token=" + self.token, timeout=3) as r:
+                r.read()
+        logs = err.getvalue()
+        self.assertNotIn(self.token, logs)
+        self.assertIn("token=***", logs)
+
+        # 启动输出不得打印 token
+        out = io.StringIO()
+
+        class _FakeSrv:
+            def serve_forever(self):
+                raise KeyboardInterrupt()
+
+            def server_close(self):
+                pass
+
+        argv = ["family_center.py", "--host", "127.0.0.1", "--port", "18080",
+                "--token", "secret-start-token", "--db",
+                os.path.join(self.tmp.name, "startup.db")]
+        with mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(family_center, "make_server", return_value=_FakeSrv()), \
+                contextlib.redirect_stdout(out):
+            family_center.main()
+        self.assertNotIn("secret-start-token", out.getvalue())
+        self.assertIn("http://127.0.0.1:18080/", out.getvalue())
 
     def test_wrong_token_fails(self):
         lines = []
@@ -289,6 +321,8 @@ class TestHelperAndDeployScripts(unittest.TestCase):
         self.assertIn("setup_cpolar_daemon.sh", s)
         self.assertIn("family-center.service", s)
         self.assertIn("Address already in use", s)  # 注释里说明为何不再起第二个实例
+        self.assertNotIn("?token=${GUARDIAN_FAMILY_TOKEN", s)  # helper 不打印真实 token
+        self.assertIn("本菜单不打印 token", s)
         # cpolar 地址自动同步脚本：解析隧道、只接受 https、原子更新 env、单位文件
         sync = _load("deploy/cpolar_url_sync.py", "deploy_cpolar_url_sync")
         sample = {"data": {"items": [

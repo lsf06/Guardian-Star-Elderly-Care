@@ -29,12 +29,13 @@ start_guardian() {
 start_family() {
   line
   echo "树莓派 IP：$(hostname -I | awk '{print $1}')"
-  echo "同一局域网页面：http://$(hostname -I | awk '{print $1}'):8080/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
+  echo "同一局域网页面：http://$(hostname -I | awk '{print $1}'):8080/"
   if [ -n "${GUARDIAN_PUBLIC_URL:-}" ]; then
-    echo "外网页面（国内穿透）：${GUARDIAN_PUBLIC_URL%/}/?token=${GUARDIAN_FAMILY_TOKEN:-（未设置，请检查 ~/guardian.env）}"
+    echo "外网页面（国内穿透）：${GUARDIAN_PUBLIC_URL%/}/"
   else
     echo "外网访问：国内穿透未配置（菜单 9 查看 cpolar 等步骤）"
   fi
+  echo "访问时需在地址后加 ?token=你的令牌（令牌只在你自己屏幕按 0.6 私密读取；本菜单不打印 token，勿投屏）。"
   # 已有 systemd 服务在跑时不要再起第二个实例（会端口冲突 Address already in use）
   if systemctl is-active --quiet family-center.service 2>/dev/null; then
     echo "家属端已在后台运行（family-center.service active），无需再启动；"

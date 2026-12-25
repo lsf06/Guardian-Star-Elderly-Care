@@ -22,6 +22,7 @@
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime
@@ -271,7 +272,7 @@ def validate_bind(host, token, backup_token=""):
     """对外监听必须设置 token，否则拒绝启动。返回错误信息或空字符串。"""
     if host not in ("127.0.0.1", "localhost", "::1") and not (token or backup_token):
         return ("拒绝启动：--host %s 会向局域网/公网开放，必须同时设置 --token"
-                "（或环境变量 GUARDIAN_FAMILY_TOKEN）。" % host)
+                "（或环境变量 GUARDIAN_FAMILY_TOKEN / GUARDIAN_BACKUP_TOKEN）。" % host)
     return ""
 
 
@@ -281,7 +282,10 @@ class FamilyHandler(BaseHTTPRequestHandler):
     backup_token = ""
 
     def log_message(self, fmt, *args):
-        sys.stderr.write("[family_center] %s\n" % (fmt % args))
+        msg = fmt % args
+        # 访问日志只记录脱敏后的路径，避免 ?token=... 明文落进 journal / 终端
+        msg = re.sub(r"(?i)(token=)[^&\s\"']*", r"\1***", msg)
+        sys.stderr.write("[family_center] %s\n" % msg)
 
     def _auth_role(self, parsed):
         """返回认证角色：primary / backup / None。未设 token 时本机模式视为 primary。"""
@@ -458,10 +462,13 @@ def main():
     srv = make_server(em, args.host, args.port, args.token,
                       backup_token=args.backup_token)
     url_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
-    print("守护星 · 家庭事件中心已启动：http://%s:%d/%s"
-          % (url_host, args.port, ("?token=" + args.token) if args.token else ""))
+    print("守护星 · 家庭事件中心已启动：http://%s:%d/"
+          % (url_host, args.port))
+    if args.token or args.backup_token:
+        print("访问令牌已加载（不打印；见 ~/guardian.env）")
     print("事件库：%s ｜ 未关闭事件 %d 条" % (em.db_path, len(em.open_events())))
-    if args.host not in ("127.0.0.1", "localhost") and not args.token:
+    if (args.host not in ("127.0.0.1", "localhost", "::1")
+            and not (args.token or args.backup_token)):
         print("[警告] 正在对局域网开放且未设 token —— 同一网络内任何人都能操作事件。")
     try:
         srv.serve_forever()

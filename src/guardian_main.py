@@ -805,7 +805,7 @@ def preload_vosk_model():
 def _sherpa_transcribe(wav):
     """离线语音识别（Vosk）。
 
-    模型默认从 ./vosk-model-small-cn-0.15 读，可用 GUARDIAN_VOSK_MODEL 覆盖。
+    模型默认从 ./vosk-model-small-cn-0.22 读，可用 GUARDIAN_VOSK_MODEL 覆盖。
     只在第一次调用时加载（Pi 5 上约 1–2 秒），之后常驻，不会每次按绿键都卡一下。
     识别失败一律返回空字符串，绝不抛异常——陪聊坏了不能影响守护。
     """
