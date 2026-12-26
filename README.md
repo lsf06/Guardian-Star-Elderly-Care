@@ -243,6 +243,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 要买什么、怎么跟老师报、BOM 交付清单 | [hardware/采购申请单.md](hardware/采购申请单.md) / [hardware/BOM.md](hardware/BOM.md) / [hardware/BOM清单_交付版.md](hardware/BOM清单_交付版.md) |
 | 期末样机 / 工厂打样文件 | [`prototype/README.md`](prototype/README.md) |
 | 85 秒演示视频的脚本、时间轴与边界 | [docs/视频脚本与说明_2026-12-20.md](docs/视频脚本与说明_2026-12-20.md) |
+| 老师作业：手机实拍产品介绍视频怎么拍 | [docs/实拍视频拍摄脚本_2026-12-26.md](docs/实拍视频拍摄脚本_2026-12-26.md) |
 | 多端展示共用的事实源文本 | [docs/多端同步源文本_2026-12-20.md](docs/多端同步源文本_2026-12-20.md) |
 | 网站本次改版与同步状态 | [docs/网站同步说明_2026-12-20.md](docs/网站同步说明_2026-12-20.md) |
 | H2-F 工厂交底 / 打样预算 | [prototype/factory/README.md](prototype/factory/README.md) |
