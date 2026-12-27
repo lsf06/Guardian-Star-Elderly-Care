@@ -183,8 +183,8 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 真实采集数据 | **采集日完成（单轮，2026-12-18）** | 树莓派 `data/guardian.csv` 保留 7 个完整会话：sit 134.5min、empty/moving/lie/exit/occlusion；T=90 空房/离场/躺平误问候 0、静坐误问候 21.4/24h（`sit_more` 雷达偶发丢静止目标 2 次，P1 未启用）；尚无长期多家庭数据；见测试记录 41 与采集记录表 |
 | 指标实测 | **长期指标待填（单轮采集日已实测）** | 2026-12-18 单轮单房间：T=90 空房/离场/躺平误问候 0、静坐 21.4/24h（测试记录 41）；长期/多家庭数据之前不填通用指标，见 [docs/测试记录.md](docs/测试记录.md) |
 | 语音素材 | 已完成 | 9 条 MeloTTS 普通话女声（16 kHz 单声道 WAV，6 必需 + 3 可选）；9 条与 USB 音箱已真机播放 |
-| AI 陪聊 | **P2 可选扩展，已在树莓派配置并真机实测；不进入第一代交付** | Vosk 大模型 `vosk-model-cn-0.22` + VAD 1.2～1.8s 断句 + 预加载 13.7s + DeepSeek + edge-tts；连续多轮、绿键结束、SOS 抢占已真机通过（测试记录 45–49）；不作为交付功能、不计入安全验收；海报、视频、PPT 不展示为已实现能力；2026-12-21 改版后的网站同样不展示陪聊 |
-| 图片 / 实拍 | H2-F 结构提案渲染 + H1 外观文件 | 2026-12-21 改版后的网站使用 5 张 AI 摄影概念图（`assets/images/*.webp`：手持主图 / 红键 SOS / 绿键回应 / 家属看手机 / 静物）与「惦记」版展览海报；**H1 / H2-F 均未打印，不是实物照片**；对外展示以本文件、`docs/多端同步源文本_2026-12-20.md`、海报为准 |
+| AI 陪聊 | **P2 可选扩展，已在树莓派配置并真机实测；不进入第一代交付** | Vosk 大模型 `vosk-model-cn-0.22` + VAD 1.2～1.8s 断句 + 预加载 13.7s + DeepSeek + edge-tts；连续多轮、绿键结束、SOS 抢占已真机通过（测试记录 45–49）；不作为交付功能、不计入安全验收；海报、PPT 与 2026-12-21 改版后的网站不展示为已实现能力；**2026-12-27 实拍成片只在「05 可选功能：陪聊」一章收录真机问答实录（设备语音与提问为现场原声，画面标注“可选陪聊 · 不属于求助主路径”“陪聊不参与任何判断”）**，仍不作为第一代交付能力、不参与安全路径判断 |
+| 图片 / 实拍 | H2-F 结构提案渲染 + H1 外观文件 | 2026-12-21 改版后的网站使用 5 张 AI 摄影概念图（`assets/images/*.webp`：手持主图 / 红键 SOS / 绿键回应 / 家属看手机 / 静物）与「惦记」版展览海报；**H1 / H2-F 均未打印，不是实物照片**；2026-12-27 新增真机实拍视频 `assets/video/guardianstar-real-demo.mp4`（手机实拍的桌面接线功能样机，不是 H1 / H2-F 外观）；对外展示以本文件、`docs/多端同步源文本_2026-12-20.md`、海报为准 |
 | 用户访谈 | **0 人** | 访谈包已备好，见 [docs/访谈执行包.md](docs/访谈执行包.md) |
 | 健壮性加固（2026-12-25 文档复核） | 代码与离线测试完成 | SQLite 事件库/投递队列 `WAL + synchronous=FULL`；推送文案附不带 token 的外网入口；`tools/public_health.py` + `deploy/guardian-public-health.timer` 每 15 分钟探活 401；`setup_cpolar_daemon.sh` 多来源自动识别地址并重试；`metrics.py` 增加 P50/P95 与超时未确认清单；2026-12-23 00:19 真机真断网+整机拔电重启演练通过（`EV-20261223-000855-D5E4A2`，开机 00:12:20 → 受理 00:13:09，49 秒；补发文案带原始时间与入口；第 56 节）；手机 5G 页面与 401 截图已留（23:45–46，`571be8bb`）；WxPusher 极简改 POST（`68a0587`）；2026-12-24 10:30–10:38 答辩前完整彩排通过（重建 `~/.asoundrc` 后音箱播报、10:35:46 `public_health.py` `[OK] https://cd088ce.r2.cpolar.cn/ -> HTTP 401`、手机 5G 红键 SOS `EV-20261224-103753-13D699` ①→②→④ 闭环；第 58 节）。**未做**：固定地址（用户 2026-12-23 决定先用免费档、付费保留子域暂不做；免费档重启会换地址，以树莓派现场 `python3 tools/public_health.py` 输出为准（2026-12-25 17:31 实测 `https://58a6da7d.r49.cpolar.top/` → HTTP 401；旧终端先 `unset GUARDIAN_PUBLIC_URL`；免费档重启会轮换，上场前先重跑取新地址），以后台状态页为准）；已补免费档地址自动同步脚本 `deploy/cpolar_url_sync.py` + 5 分钟 timer（凭据放独立 `~/cpolar.env` 600；2026-12-23 00:42 真机验证：把 env 改成假旧地址后自动恢复为以树莓派现场 `python3 tools/public_health.py` 输出为准（2026-12-25 17:31 实测 `https://58a6da7d.r49.cpolar.top/` → HTTP 401；旧终端先 `unset GUARDIAN_PUBLIC_URL`；免费档重启会轮换，上场前先重跑取新地址） 并重启 guardian；第 57 节）；修复 `cpolar.yml` 须归 cpolar 服务用户 nobody 所有（600），否则本机 API 登录报 permission denied（109 项测试仍通过） |
 
@@ -210,6 +210,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 - **当前功能真机**：两个 Ø60 按键 + ABS 150×100×70 外壳；与 H1 / H2-F 的 60 mm 确认 + 22 mm SOS 目标不同，**不要混版**。
 - **展示海报**：800 × 2000 mm，两版并存——[`prototype/poster/star-exhibit.pdf`](prototype/poster/star-exhibit.pdf)（2026-12-21「惦记」版，暖调叙事，当前网站与飞书引用）与 [`guardianstar_poster_800x2000_CMYK.pdf`](prototype/poster/guardianstar_poster_800x2000_CMYK.pdf)（2026-12-20 证据版），规格与内容说明见 [`prototype/poster/README.md`](prototype/poster/README.md)；旧 80×160 cm 版已过时。
 - **85 秒演示视频**：`assets/video/guardianstar-demo-85s.mp4`，无音轨；脚本与画面依据见 [`docs/视频脚本与说明_2026-12-20.md`](docs/视频脚本与说明_2026-12-20.md)。
+- **实拍产品介绍视频（2026-12-27，老师作业成片）**：`assets/video/guardianstar-real-demo.mp4`，**2 分 48 秒**、1920×1080、30 fps、有旁白与字幕（同目录 `.srt` / `.vtt`，封面 `guardianstar-real-demo-poster.jpg`）。五章真机实拍：01 硬件近景（红键/绿键/雷达/门磁/离线音箱）→ 02 断网按红键播报与联网 ≤60 秒补发 → 03 雷达主动确认与绿键 → 04 一次完整事件（手机 ①→②→④ 关闭 + 树莓派终端同事件时间线）→ 05 可选功能陪聊；旁白为合成语音，设备播报/陪聊为现场原声；素材对应、诚实标注与未用片段见 [`docs/实拍视频成片说明_2026-12-27.md`](docs/实拍视频成片说明_2026-12-27.md)。
 - **不要混版**：当前功能真机仍是两个 Ø60 按键；H1 外观版才是 60 mm 确认 + 22 mm SOS。功能版需先把红键换到 22 mm，再重测高度/手感，内部支架、线束、散热与音箱腔体也另做。
 - 全部文件在 [`prototype/`](prototype/)，说明见 [`prototype/README.md`](prototype/README.md)。网页入口：站点“内部结构”与“已验证”栏目。
 
@@ -244,6 +245,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 期末样机 / 工厂打样文件 | [`prototype/README.md`](prototype/README.md) |
 | 85 秒演示视频的脚本、时间轴与边界 | [docs/视频脚本与说明_2026-12-20.md](docs/视频脚本与说明_2026-12-20.md) |
 | 老师作业：手机实拍产品介绍视频怎么拍 | [docs/实拍视频拍摄脚本_2026-12-26.md](docs/实拍视频拍摄脚本_2026-12-26.md) |
+| 老师作业成片：已剪好的实拍产品介绍视频（2:48，五章） | [docs/实拍视频成片说明_2026-12-27.md](docs/实拍视频成片说明_2026-12-27.md) ／ `assets/video/guardianstar-real-demo.mp4` |
 | 多端展示共用的事实源文本 | [docs/多端同步源文本_2026-12-20.md](docs/多端同步源文本_2026-12-20.md) |
 | 网站本次改版与同步状态 | [docs/网站同步说明_2026-12-20.md](docs/网站同步说明_2026-12-20.md) |
 | H2-F 工厂交底 / 打样预算 | [prototype/factory/README.md](prototype/factory/README.md) |
