@@ -11,6 +11,7 @@
 <script defer src="assets/star.js"></script>
 </head>
 <body>
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
 
 <header>
   <div class="bar wrap">
@@ -210,8 +211,8 @@
           </div>
         </div>
 
-        <!-- 中：箭头 -->
-        <div class="sim-link" aria-hidden="true">⇄</div>
+        <!-- 中：连接徽章 -->
+        <div class="sim-link" id="simLink" aria-hidden="true"><span>⇄</span></div>
 
         <!-- 右：家人端手机模拟 -->
         <div class="sim-col sim-phone">
@@ -220,6 +221,7 @@
             <span class="state-pill" id="phoneBadge">等待事件</span>
           </div>
           <div class="phone-screen">
+            <div class="phone-notch" aria-hidden="true"><span></span></div>
             <ol class="mini-steps" id="miniSteps">
               <li data-step="1">① 收到</li>
               <li data-step="2">② 联系</li>

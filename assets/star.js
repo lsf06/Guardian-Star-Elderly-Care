@@ -254,3 +254,58 @@ document.querySelector('#btnCheckin').onclick = triggerCheckin;
 document.querySelector('#btnOffline').onclick = triggerOfflineSos;
 document.querySelector('#reset').onclick = startSim;
 startSim();
+
+// Subtle link pulse on simulator interaction
+const simLink = document.querySelector('#simLink');
+function pulseLink() {
+  if (!simLink) return;
+  simLink.classList.remove('is-pulse');
+  void simLink.offsetWidth;
+  simLink.classList.add('is-pulse');
+}
+for (const btnId of ['#btnSos', '#btnCheckin', '#btnOffline']) {
+  document.querySelector(btnId).addEventListener('click', pulseLink);
+}
+
+// Header scroll state + reading progress bar + nav scroll spy
+const headerEl = document.querySelector('header');
+const progressEl = document.querySelector('#scrollProgress');
+const navLinks = Array.from(document.querySelectorAll('header nav a'));
+const sections = navLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+
+function updateScrollUI() {
+  const y = window.scrollY;
+  headerEl.classList.toggle('is-scrolled', y > 24);
+  const max = document.documentElement.scrollHeight - window.innerHeight;
+  if (progressEl && max > 0) {
+    progressEl.style.width = Math.min(100, Math.max(0, (y / max) * 100)).toFixed(2) + '%';
+  }
+  let currentId = '';
+  for (const sec of sections) {
+    if (y + 180 >= sec.offsetTop) currentId = sec.id;
+  }
+  for (const a of navLinks) {
+    a.classList.toggle('is-current', a.getAttribute('href') === '#' + currentId);
+  }
+}
+window.addEventListener('scroll', updateScrollUI, { passive: true });
+updateScrollUI();
+
+// Gentle scroll-reveal for cards and blocks
+const revealTargets = document.querySelectorAll(
+  '.sec-head, .key-card, .scene-banner, .demo-stage, .family-grid, .sim-board, .metric-card, .tech-showcase, .faq-side, .faq-list'
+);
+if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    }
+  }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' });
+  for (const el of revealTargets) {
+    el.classList.add('reveal');
+    observer.observe(el);
+  }
+}
