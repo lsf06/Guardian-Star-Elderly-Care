@@ -11,41 +11,338 @@
 <script defer src="assets/star.js"></script>
 </head>
 <body>
-<header><div class="bar wrap">
-<a href="#/home" class="brand"><span aria-hidden="true">✦</span> 守护星</a>
-<nav id="links" aria-label="页面导航"><a href="#/experience">使用方式</a><a href="#/app">家人端</a><a href="#/technology">原型进展</a><a href="#/boundary">常见问题</a></nav>
-<a class="try" href="#/workflow">互动体验</a><button class="menu" aria-controls="links" aria-expanded="false">菜单</button>
-</div></header>
-<main id="/home">
-<section class="hero">
-<img src="assets/images/studio_still.webp" alt="暖光下的守护星外观设计，中央是绿色回应键，旁边是红色求助键" fetchpriority="high">
-<div class="intro"><div class="eyebrow">独居老人居家求助终端</div>
-<h1>一个人住，<br>也有人惦记。</h1>
-<p>需要帮忙时，一键就能通知家人。<br>平日里，听到问候，轻轻按一下就能回应。</p>
-<button class="play" id="watch"><span aria-hidden="true">▶</span> 观看短片 <small>00:26</small></button></div>
-</section>
-<section class="wrap block" id="/experience">
-<h2>两颗按键，<br class="mobile">一眼就知道怎么用。</h2>
-<div class="pair">
-<article><img src="assets/images/macro_sos.webp" alt="手指按下红色求助键" loading="lazy"><h3 class="red">按红键求助</h3><p>突然不舒服，手机又不在手边？按下红键，守护星会出声呼救，请附近的人帮忙，同时通过微信通知家人。</p><button data-voice="sos">试听求助语音</button></article>
-<article><img src="assets/images/macro_confirm.webp" alt="老人按下绿色回应键" loading="lazy"><h3 class="green">按绿键回应</h3><p>在约好的时间，守护星会出声问候。老人按一下绿键，家人就能收到回应。要是迟迟没有回应，设备会提醒家人联系老人。</p><button data-voice="checkin">试听定时问候</button></article>
-</div></section>
-<section class="family" id="/app"><img loading="lazy" src="assets/images/family_phone.webp" alt="家人在家中查看手机提醒"><div><h2>收到提醒之后，<br>家人能做什么？</h2>
-<p>在微信里看到求助，先确认收到，再打电话给老人、赶去查看，或联系附近的人帮忙。</p><p>家人要在处理页记录采取了什么行动，确认处理结果后，求助才会结束。如果一直没人接手，系统会尝试通知备用联系人。</p><a href="#/workflow">试试家人如何接手 →</a></div></section>
-<section class="wrap block split" id="/workflow"><div><h2>试着按一下。</h2><p>从老人按键到家人回应，亲手走一遍。这里是网页模拟，所有操作只在本页演示。</p><button id="reset">重新体验 ↻</button></div>
-<div class="demo"><div id="state" aria-live="polite" aria-atomic="true"></div><div id="actions"></div></div></section>
-<section class="soft" id="/technology"><div class="wrap block split"><img loading="lazy" src="assets/images/hero_hand.webp" alt="手托守护星的外观设计示意图"><div><h2>无需穿戴，<br>无需摄像头。</h2><p>守护星放在老人伸手够得到的地方。求助和回应只需按实体键。断网时，设备先保存求助记录，明确提示通知尚未发出，恢复联网后自动补发。</p>
-<h3>原型进展</h3><p>截至 2026 年 12 月 25 日，红键求助、定时问候与回应、断网或拔电重启后的自动补发（最快验证 49 秒）都已在真机上验证，109 项软件测试通过；12-25 完成答辩前彩排（红键 SOS ①→②→④ 闭环、断网后 24 秒补发、手机 5G 外网处理页、定时确认）。</p><p>目前按单个房间验证。图中是外观设计方案，功能样机使用两颗大按键。雷达辅助判断暂不启用。</p>
-<a href="https://github.com/lsf06/Guardian-Star-Elderly-Care/blob/main/docs/测试记录.md">查看测试记录 ↗</a></div></div></section>
-<section class="wrap block split faq" id="/boundary"><h2>你可能想问</h2><div>
-<details><summary>老人没按绿键，会发生什么？</summary><p>到约定时间，原型检测到房间里有人时会发出问候。等待一段时间仍没有回应，家人会收到提醒，需要主动联系老人核实。按绿键只代表这次问候有回应。</p></details>
-<details><summary>能自动发现老人跌倒吗？</summary><p>目前无法识别跌倒，也无法判断老人是否昏迷。定时问候有时间间隔，可能错过紧急情况。遇到危险请直接联系急救人员。</p></details>
-<details><summary>断电或断网还能求助吗？</summary><p>有电但断网时，红键仍能触发现场语音呼救。微信通知要等网络恢复后才能补发。断电后设备暂停工作。</p></details>
-<details><summary>一台设备能照顾几个房间？</summary><p>目前只在单个房间内验证。建议放在老人常待、伸手能按到的位置，避免柜门遮挡，并确保能听清问候。</p></details>
-<details><summary>家人在外地也能收到提醒吗？</summary><p>微信可以跨网络接收提醒。记录处理过程的网页默认在家中局域网使用，异地访问已用 cpolar 免费档后台常驻 + 手机 5G 验证，免费档地址变化由脚本每 5 分钟自动同步；付费固定入口未做。备用联系人独立推送仍待实测。</p></details>
-<details><summary>可以购买或试用吗？</summary><p>守护星目前是学生作品，仍处于原型验证阶段。你可以在本页体验按键流程，或在下方查看原型资料。</p></details>
-</div></section>
+
+<header>
+  <div class="bar wrap">
+    <a href="#home" class="brand"><span aria-hidden="true">✦</span> 守护星</a>
+    <nav id="links" aria-label="页面导航">
+      <a href="#experience">使用方式</a>
+      <a href="#demo">功能演示</a>
+      <a href="#family">家人端</a>
+      <a href="#technology">原型进展</a>
+      <a href="#boundary">常见问题</a>
+    </nav>
+    <a class="try" href="#workflow">互动体验</a>
+    <button class="menu" aria-controls="links" aria-expanded="false">菜单</button>
+  </div>
+</header>
+
+<main id="home">
+
+  <!-- 1. Hero 首屏 -->
+  <section class="hero">
+    <img src="assets/images/studio_still.webp" alt="暖光下的守护星外观设计，中央是绿色回应键，旁边是红色求助键" fetchpriority="high">
+    <div class="intro">
+      <div class="eyebrow">独居老人居家求助终端</div>
+      <h1>一个人住，<br>也有人惦记。</h1>
+      <p>需要帮忙时，一键就能通知家人。<br>平日里，听到问候，轻轻按一下就能回应。</p>
+      <div class="hero-actions">
+        <button class="play" id="watch" type="button"><span aria-hidden="true">▶</span> 观看短片 <small>00:26</small></button>
+        <a class="ghost-btn" href="#demo">看功能演示 ↓</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 使用方式：两颗按键 + 居家场景 -->
+  <section class="wrap block" id="experience">
+    <div class="sec-head">
+      <div>
+        <div class="kicker">老人端操作</div>
+        <h2>两颗按键，<br class="mobile">一眼就知道怎么用。</h2>
+      </div>
+      <p class="sec-lead">没有复杂菜单，也不用学智能手机。声音提醒配合实体大按键，伸手就能按到。</p>
+    </div>
+
+    <div class="pair">
+      <article class="key-card">
+        <div class="media-wrap">
+          <img src="assets/images/macro_sos.webp" alt="手指按下红色求助键" loading="lazy">
+          <span class="badge red-bg">急事求助</span>
+        </div>
+        <h3 class="red">按红键求助</h3>
+        <p>突然不舒服、手机不在手边时，按下红键即可现场出声呼救，同时通过微信通知家人。</p>
+        <button class="voice-btn is-red" type="button" data-voice="sos">
+          <span class="voice-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="voice-text">试听求助语音</span>
+        </button>
+      </article>
+
+      <article class="key-card">
+        <div class="media-wrap">
+          <img src="assets/images/macro_confirm.webp" alt="老人按下绿色回应键" loading="lazy">
+          <span class="badge green-bg">日常问候</span>
+        </div>
+        <h3 class="green">按绿键回应</h3>
+        <p>到了约好的时间，设备会轻声问候。按一下绿键代表一切安好；迟迟未回应才会提醒家人核实。</p>
+        <button class="voice-btn is-green" type="button" data-voice="checkin">
+          <span class="voice-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="voice-text">试听定时问候</span>
+        </button>
+      </article>
+    </div>
+
+    <div class="scene-banner">
+      <img src="assets/images/scene.jpg" alt="老人坐在客厅沙发上，守护星放在一旁的矮柜上" loading="lazy">
+      <div class="scene-overlay">
+        <h3>像台灯一样，安静留在客厅。</h3>
+        <div class="pill-row">
+          <span>无需穿戴</span>
+          <span>无需摄像头</span>
+          <span>伸手就按</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 85 秒功能演示视频 -->
+  <section class="dark-band" id="demo">
+    <div class="wrap block">
+      <div class="sec-head on-dark">
+        <div>
+          <div class="kicker amber">85 秒产品演示</div>
+          <h2>从按键到处理完成，<br class="mobile">完整看一遍。</h2>
+        </div>
+        <button class="link-light" id="watchStoryLink" type="button">想看氛围短片？播放 26 秒故事版 →</button>
+      </div>
+
+      <div class="demo-stage">
+        <div class="video-frame">
+          <video id="demoVideo" controls playsinline preload="metadata" poster="assets/images/video-poster.jpg" src="assets/video/guardianstar-demo-85s.mp4" aria-label="守护星 85 秒核心功能演示视频"></video>
+        </div>
+
+        <aside class="chapter-panel" aria-label="视频章节导航">
+          <div class="chapter-title">点击切换章节</div>
+          <button class="chapter is-active" type="button" data-time="0">
+            <span class="time">00:00</span>
+            <div><strong>为什么做守护星</strong><small>独居老人求助的现实痛点</small></div>
+          </button>
+          <button class="chapter" type="button" data-time="10">
+            <span class="time">00:10</span>
+            <div><strong>红键 SOS 闭环</strong><small>现场播报、微信提醒、家人记录结果</small></div>
+          </button>
+          <button class="chapter" type="button" data-time="40">
+            <span class="time">00:40</span>
+            <div><strong>断网离线补发</strong><small>本地先存记录，恢复联网自动补发</small></div>
+          </button>
+          <button class="chapter" type="button" data-time="60">
+            <span class="time">01:00</span>
+            <div><strong>定时问候与回应</strong><small>按绿键报平安，超时才提醒家人</small></div>
+          </button>
+          <button class="chapter" type="button" data-time="80">
+            <span class="time">01:20</span>
+            <div><strong>阶段结论</strong><small>验证进度与诚实边界</small></div>
+          </button>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 家人端闭环 -->
+  <section class="wrap block" id="family">
+    <div class="family-grid">
+      <div class="family-visual">
+        <div class="view-tabs" role="tablist" aria-label="切换家人端展示内容">
+          <button class="vtab is-active" type="button" role="tab" aria-selected="true" data-group="family" data-target="family-shot">真实处理页</button>
+          <button class="vtab" type="button" role="tab" aria-selected="false" data-group="family" data-target="family-scene">居家场景</button>
+        </div>
+        <div class="visual-stage">
+          <figure class="vpanel is-active" id="family-shot">
+            <div class="shot-card">
+              <img src="assets/images/family-event-open.png" alt="守护星家庭事件中心真实处理页面截图，展示①我已收到通知、②我正在联系老人、③正在前往或已联系帮助人员、④已确认处理结果" loading="lazy">
+            </div>
+            <figcaption>家人端处理页实景截图（演示数据）</figcaption>
+          </figure>
+          <figure class="vpanel" id="family-scene">
+            <img class="rounded-photo" src="assets/images/family_phone.webp" alt="家人在家中查看手机微信提醒" loading="lazy">
+            <figcaption>AI 生成示意图 · 家人通过微信接收提醒</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="family-copy">
+        <div class="kicker">核心亮点 · 家人端闭环</div>
+        <h2>收到提醒之后，<br>真正把事办完。</h2>
+        <p class="highlight-quote">「通知发出 ≠ 家人收到；家人收到 ≠ 老人没事。记录了处理结果，求助才算结束。」</p>
+
+        <ol class="step-list">
+          <li><span>1</span><div><strong>我已收到通知</strong><small>先确认接手；若超时无人接手，自动提醒备用联系人。</small></div></li>
+          <li><span>2</span><div><strong>正在联系老人</strong><small>打电话核实情况，让其他家人知道已经有人在跟进。</small></div></li>
+          <li><span>3</span><div><strong>前往或请人帮忙</strong><small>赶去查看，或联系邻居、物业上门协助。</small></div></li>
+          <li><span>4</span><div><strong>确认处理结果</strong><small>填写实际处理动作与结果后，本次求助事件才正式关闭。</small></div></li>
+        </ol>
+
+        <a class="inline-cta" href="#workflow">亲手试一遍完整流程 →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 互动体验：双栏联动模拟 -->
+  <section class="soft" id="workflow">
+    <div class="wrap block">
+      <div class="sec-head">
+        <div>
+          <div class="kicker">互动体验（网页模拟）</div>
+          <h2>试着按一下，两边同步看。</h2>
+        </div>
+        <button class="reset-btn" id="reset" type="button">重新体验 ↻</button>
+      </div>
+
+      <div class="sim-board">
+        <!-- 左：老人端模拟 -->
+        <div class="sim-col sim-device">
+          <div class="sim-label">
+            <span>老人端 · 守护星终端</span>
+            <span class="status-dot" id="deviceDot">待机中</span>
+          </div>
+          <div class="device-face">
+            <p class="device-say" id="deviceSay">平日安静待机。遇到急事，或听到问候时，按下对应按键。</p>
+            <div class="device-keys">
+              <button class="sim-key key-red" id="btnSos" type="button">
+                <strong>SOS</strong>
+                <span>红键求助</span>
+              </button>
+              <button class="sim-key key-green" id="btnCheckin" type="button">
+                <strong>问候</strong>
+                <span>模拟定时问候</span>
+              </button>
+            </div>
+            <button class="sub-sim-btn" id="btnOffline" type="button">试试：断网时按红键会怎样？</button>
+          </div>
+        </div>
+
+        <!-- 中：箭头 -->
+        <div class="sim-link" aria-hidden="true">⇄</div>
+
+        <!-- 右：家人端手机模拟 -->
+        <div class="sim-col sim-phone">
+          <div class="sim-label">
+            <span>家人端 · 微信与处理页</span>
+            <span class="state-pill" id="phoneBadge">等待事件</span>
+          </div>
+          <div class="phone-screen">
+            <ol class="mini-steps" id="miniSteps">
+              <li data-step="1">① 收到</li>
+              <li data-step="2">② 联系</li>
+              <li data-step="3">③ 行动</li>
+              <li data-step="4">④ 结束</li>
+            </ol>
+            <div id="state" aria-live="polite" aria-atomic="true"></div>
+            <div id="actions"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. 原型进展 & 内部结构 -->
+  <section class="wrap block" id="technology">
+    <div class="sec-head">
+      <div>
+        <div class="kicker">真实工程进展</div>
+        <h2>不靠概念图说话，<br class="mobile">看看做到哪一步。</h2>
+      </div>
+      <a class="inline-cta" href="https://github.com/lsf06/Guardian-Star-Elderly-Care/blob/main/docs/测试记录.md">查看完整测试记录 ↗</a>
+    </div>
+
+    <div class="metrics">
+      <div class="metric-card">
+        <div class="metric-num">24<span>秒</span></div>
+        <strong>断网恢复后补发</strong>
+        <p>12-25 答辩彩排实测 24 秒补发；此前常规验证最快 49 秒。</p>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">109<span>项</span></div>
+        <strong>软件测试通过</strong>
+        <p>覆盖红键求助、定时问候、断网重发与家属端闭环流程。</p>
+      </div>
+      <div class="metric-card">
+        <div class="metric-num">0<span>摄像头</span></div>
+        <strong>保护居家隐私</strong>
+        <p>不拍画面、不用穿戴，实体按键即可完成全部操作。</p>
+      </div>
+    </div>
+
+    <div class="tech-showcase">
+      <div class="tech-visual">
+        <div class="view-tabs" role="tablist" aria-label="切换硬件与外观视图">
+          <button class="vtab is-active" type="button" role="tab" aria-selected="true" data-group="tech" data-target="tech-hand">外观方案</button>
+          <button class="vtab" type="button" role="tab" aria-selected="false" data-group="tech" data-target="tech-layout">内部排布</button>
+          <button class="vtab" type="button" role="tab" aria-selected="false" data-group="tech" data-target="tech-parts">硬件组成</button>
+        </div>
+        <div class="visual-stage">
+          <figure class="vpanel is-active" id="tech-hand">
+            <img class="rounded-photo" src="assets/images/hero_hand.webp" alt="手托守护星的外观设计示意图" loading="lazy">
+            <figcaption>外观设计方案（AI 生成示意，非量产实物）</figcaption>
+          </figure>
+          <figure class="vpanel" id="tech-layout">
+            <div class="shot-card">
+              <img src="assets/images/h2f-internal-layout.png" alt="守护星 H2-F 内部排布与壁挂示意图" loading="lazy">
+            </div>
+            <figcaption>内部结构示意：双按键与主控居中，雷达为预留位暂不启用</figcaption>
+          </figure>
+          <figure class="vpanel" id="tech-parts">
+            <div class="shot-card">
+              <img src="assets/images/hardware.jpg" alt="主控板、传感器与按键硬件组成示意" loading="lazy">
+            </div>
+            <figcaption>核心硬件组成示意（功能样机采用两颗 Ø60 实体大按键）</figcaption>
+          </figure>
+        </div>
+      </div>
+
+      <div class="tech-copy">
+        <h3>截至 2026 年 12 月 25 日</h3>
+        <ul class="clean-list">
+          <li><strong>已真机验证：</strong>红键求助 ①→②→④ 闭环、定时问候与回应、断网或拔电重启后自动补发、手机 5G 外网打开处理页。</li>
+          <li><strong>诚实说明：</strong>目前按单个房间验证；外壳方案尚未 3D 打印，当前功能样机为两颗大按键；雷达辅助判断暂不启用。</li>
+          <li><strong>断网兜底：</strong>有电但断网时，红键仍可现场语音呼救，并把记录暂存在本地，等网络恢复后自动补发。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. 常见问题与边界 -->
+  <section class="soft" id="boundary">
+    <div class="wrap block faq">
+      <div class="faq-side">
+        <div class="kicker">诚实的边界</div>
+        <h2>你可能想问</h2>
+        <p>做养老产品，比夸大功能更重要的是把能做什么、不能做什么提前说清楚。</p>
+        <div class="quick-links">
+          <a href="prototype/poster/star-exhibit.pdf">展览海报 PDF ↗</a>
+          <a href="prototype/h2f/GS-H2F_internal-layout.pdf">内部结构示意 PDF ↗</a>
+        </div>
+      </div>
+
+      <div class="faq-list">
+        <details><summary>老人没按绿键，会发生什么？</summary><p>到约定时间设备会发出问候，等待一段时间仍无回应，就会提醒家人主动联系老人核实。按绿键只代表这一次问候有回应。</p></details>
+        <details><summary>能自动发现老人跌倒吗？</summary><p>目前不能。它也无法判断老人是否昏迷，遇到紧急危险请直接联系急救人员。</p></details>
+        <details><summary>断电或断网还能求助吗？</summary><p>有电但断网时，红键仍能现场语音呼救，微信通知会在网络恢复后自动补发。断电后设备暂停工作。</p></details>
+        <details><summary>一台设备能照顾几个房间？</summary><p>目前只在单个房间内验证。建议放在老人常待、伸手能按到且能听清声音的位置。</p></details>
+        <details><summary>家人在外地也能收到提醒吗？</summary><p>微信可以跨网络接收提醒。异地打开处理页已通过手机 5G 验证，备用联系人独立推送仍在待实测阶段。</p></details>
+        <details><summary>可以购买或试用吗？</summary><p>守护星目前是学生原型作品，尚未上市销售。你可以直接在本页体验按键流程或查看开源资料。</p></details>
+      </div>
+    </div>
+  </section>
+
 </main>
-<footer id="/prototype"><div class="wrap"><a class="brand" href="#/home"><span>✦</span> 守护星</a><div class="files"><a href="prototype/poster/star-exhibit.pdf">展览海报 PDF</a><a href="prototype/h2f/GS-H2F_internal-layout.pdf">内部结构示意</a><a href="https://github.com/lsf06/Guardian-Star-Elderly-Care/tree/main/prototype">原型与打样资料 ↗</a><a href="https://github.com/lsf06/Guardian-Star-Elderly-Care">项目仓库 ↗</a></div><small>深圳城市职业学院 · 林素帆　产品外观与人物画面为 AI 生成示意。</small></div></footer>
-<dialog aria-label="守护星产品短片"><button id="close" aria-label="关闭短片">×</button><video controls playsinline preload="none" poster="assets/images/hero_hand.webp" src="assets/video/star-story.mp4" aria-label="守护星介绍，含中文字幕与配乐"></video></dialog>
-</body></html>
+
+<footer id="prototype">
+  <div class="wrap">
+    <a class="brand" href="#home"><span aria-hidden="true">✦</span> 守护星</a>
+    <div class="files">
+      <a href="prototype/poster/star-exhibit.pdf">展览海报 PDF</a>
+      <a href="prototype/h2f/GS-H2F_internal-layout.pdf">内部结构示意</a>
+      <a href="https://github.com/lsf06/Guardian-Star-Elderly-Care/tree/main/prototype">原型与打样资料 ↗</a>
+      <a href="https://github.com/lsf06/Guardian-Star-Elderly-Care">项目仓库 ↗</a>
+    </div>
+    <small>深圳城市职业学院 · 林素帆　外观概念图、人物场景与短片为 AI 生成示意，界面截图为演示数据。</small>
+  </div>
+</footer>
+
+<dialog id="storyDialog" aria-label="守护星 26 秒产品短片">
+  <button id="close" type="button" aria-label="关闭短片">×</button>
+  <video id="storyVideo" controls playsinline preload="none" poster="assets/images/hero_hand.webp" src="assets/video/star-story.mp4" aria-label="守护星介绍短片，含中文字幕与配乐"></video>
+</dialog>
+
+</body>
+</html>

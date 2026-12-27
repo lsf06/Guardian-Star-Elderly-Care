@@ -1,3 +1,4 @@
+// Mobile menu
 const menu = document.querySelector('.menu');
 const links = document.querySelector('nav');
 function setMenu(open) {
@@ -13,92 +14,243 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape') setMenu(false);
 });
 
-const dialog = document.querySelector('dialog');
-const film = document.querySelector('video');
+// Audio previews with animated state
 const audio = new Audio();
 let activeVoice;
 function stopVoice() {
   audio.pause();
-  if (activeVoice) activeVoice.textContent = activeVoice.dataset.label;
+  if (activeVoice) {
+    activeVoice.classList.remove('is-playing');
+    activeVoice.querySelector('.voice-text').textContent = activeVoice.dataset.label;
+  }
   activeVoice = null;
 }
 audio.onended = stopVoice;
 for (const button of document.querySelectorAll('[data-voice]')) {
-  button.dataset.label = button.textContent;
+  const label = button.querySelector('.voice-text');
+  button.dataset.label = label.textContent;
   button.onclick = () => {
     const playing = activeVoice === button;
     stopVoice();
     if (playing) return;
     activeVoice = button;
-    button.textContent = '停止播放';
+    button.classList.add('is-playing');
+    label.textContent = '正在播放 · 点击停止';
     audio.src = 'assets/audio/' + button.dataset.voice + '.wav';
     audio.play().catch(error => {
       if (error.name !== 'AbortError') {
         stopVoice();
-        button.textContent = '播放失败，点击重试';
+        label.textContent = '播放失败，点击重试';
       }
     });
   };
 }
-document.querySelector('#watch').onclick = () => {
+
+// 26s story video modal
+const dialog = document.querySelector('#storyDialog');
+const storyVideo = document.querySelector('#storyVideo');
+const demoVideo = document.querySelector('#demoVideo');
+function openStory() {
   stopVoice();
+  if (demoVideo && !demoVideo.paused) demoVideo.pause();
   dialog.showModal();
-  film.play().catch(() => film.controls = true);
-};
+  storyVideo.play().catch(() => { storyVideo.controls = true; });
+}
+document.querySelector('#watch').onclick = openStory;
+document.querySelector('#watchStoryLink').onclick = openStory;
 document.querySelector('#close').onclick = () => dialog.close();
-dialog.onclick = event => {
-  if (event.target === dialog) dialog.close();
-};
+dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
 dialog.onclose = () => {
-  film.pause();
-  film.currentTime = 0;
+  storyVideo.pause();
+  storyVideo.currentTime = 0;
 };
 
-const state = document.querySelector('#state');
-const actions = document.querySelector('#actions');
-function showStep(title, description, choices) {
-  const heading = document.createElement('h3');
-  heading.textContent = title;
-  const body = document.createElement('p');
-  body.textContent = description;
-  state.replaceChildren(heading, body);
-  actions.replaceChildren();
-  for (const [label, handler, color] of choices) {
-    const button = document.createElement('button');
-    button.textContent = label;
-    if (color) button.className = color;
-    button.onclick = handler;
-    actions.append(button);
+// 85s demo video chapter navigation
+const chapters = Array.from(document.querySelectorAll('.chapter'));
+function highlightChapter(sec) {
+  let current = chapters[0];
+  for (const ch of chapters) {
+    if (sec >= Number(ch.dataset.time)) current = ch;
+  }
+  for (const ch of chapters) ch.classList.toggle('is-active', ch === current);
+}
+for (const ch of chapters) {
+  ch.onclick = () => {
+    stopVoice();
+    const targetTime = Number(ch.dataset.time);
+    const jump = () => {
+      demoVideo.currentTime = targetTime;
+      highlightChapter(targetTime);
+      demoVideo.play().catch(() => { demoVideo.controls = true; });
+    };
+    if (demoVideo.readyState >= 1) {
+      jump();
+    } else {
+      demoVideo.addEventListener('loadedmetadata', jump, { once: true });
+      demoVideo.load();
+    }
+  };
+}
+demoVideo.addEventListener('timeupdate', () => highlightChapter(demoVideo.currentTime));
+
+// Reusable view tabs (Family & Tech sections)
+for (const tab of document.querySelectorAll('.vtab')) {
+  tab.onclick = () => {
+    const group = tab.dataset.group;
+    const targetId = tab.dataset.target;
+    for (const btn of document.querySelectorAll(`.vtab[data-group="${group}"]`)) {
+      const active = btn === tab;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+      const panel = document.getElementById(btn.dataset.target);
+      if (panel) panel.classList.toggle('is-active', panel.id === targetId);
+    }
+  };
+}
+
+// Dual-column interactive simulation
+const deviceDot = document.querySelector('#deviceDot');
+const deviceSay = document.querySelector('#deviceSay');
+const phoneBadge = document.querySelector('#phoneBadge');
+const stateEl = document.querySelector('#state');
+const actionsEl = document.querySelector('#actions');
+const miniSteps = Array.from(document.querySelectorAll('#miniSteps li'));
+
+function setStepBar(current) {
+  for (const li of miniSteps) {
+    const n = Number(li.dataset.step);
+    li.classList.toggle('is-done', current > n || current === 5);
+    li.classList.toggle('is-now', current === n);
   }
 }
-function start() {
-  showStep('老人端', '遇到急事可以直接求助，也可以试试平时的定时问候。', [
-    ['按红键求助', () => notifyFamily('设备正在出声呼救，家人收到了微信求助。'), 'red'],
-    ['听到定时问候', checkIn, 'green']
-  ]);
+
+function setStatus(dotText, dotType, sayText, badgeText, badgeType) {
+  deviceDot.textContent = dotText;
+  deviceDot.className = 'status-dot' + (dotType ? ' ' + dotType : '');
+  deviceSay.textContent = sayText;
+  phoneBadge.textContent = badgeText;
+  phoneBadge.className = 'state-pill' + (badgeType ? ' ' + badgeType : '');
 }
-function checkIn() {
-  showStep('到了问候时间', '设备请老人按一下绿键。如果没有回应，会发生什么？', [
-    ['按绿键回应', () => showStep('已回应', '家人收到本次回应的消息。', [['再试一次', start]]), 'green'],
-    ['模拟超时未回应', () => notifyFamily('老人没有回应定时问候，请联系老人确认情况。')]
-  ]);
+
+function renderPhone(title, desc, choices) {
+  const h = document.createElement('h3');
+  h.textContent = title;
+  const p = document.createElement('p');
+  p.textContent = desc;
+  stateEl.replaceChildren(h, p);
+  actionsEl.replaceChildren();
+  for (const [label, handler, cls] of choices) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (cls) b.className = cls;
+    b.onclick = handler;
+    actionsEl.append(b);
+  }
 }
-function notifyFamily(message) {
-  showStep('家人端 · 微信提醒', message, [
-    ['我已收到', respond],
-    ['模拟无人接手', () => showStep('提醒备用联系人', '第一位联系人没有接手，系统尝试通知备用联系人。', [['我已收到', respond]])]
-  ]);
+
+function startSim() {
+  setStepBar(0);
+  setStatus('待机中', '', '平日安静待机。遇到急事，或听到问候时，按下对应按键。', '等待事件', '');
+  renderPhone(
+    '还没有新的求助',
+    '试着在左侧按下「红键求助」或「模拟定时问候」，看看家人手机端会怎么响应。',
+    []
+  );
 }
-function respond() {
-  showStep('家人端 · 采取行动', '已确认收到提醒，求助仍在进行。你准备怎么做？', [
-    ['打电话给老人', () => confirmResult('老人已接听电话')],
-    ['请人上门查看', () => confirmResult('邻居已到现场帮忙')]
-  ]);
+
+function triggerSos() {
+  setStepBar(1);
+  setStatus('正在呼救', 'alert', '设备正在现场大声呼救，并已向家人微信发送求助提醒。', '待接手', 'alert');
+  notifyFamily('老人按下了红键 SOS，请尽快确认情况。');
 }
-function confirmResult(result) {
-  showStep('家人端 · 确认结果', '模拟处理结果：' + result + '。', [
-    ['确认并记录结果', () => showStep('本次处理完成', '已记录：' + result + '。', [['再试一次', start]])]
-  ]);
+
+function triggerOfflineSos() {
+  setStepBar(0);
+  setStatus('断网离线', 'warn', '当前没有网络。红键仍可现场呼救，求助记录已先保存在设备本地。', '暂未收到', '');
+  renderPhone(
+    '网络中断，通知尚未送达',
+    '家人暂时不会收到微信提醒。设备会持续监测网络状态，恢复联网后自动补发。',
+    [['模拟恢复联网', () => {
+      setStepBar(1);
+      setStatus('已自动补发', 'alert', '网络已恢复，刚才保存的求助记录已自动补发给家人。', '已补发 · 待接手', 'alert');
+      notifyFamily('【离线补发】老人此前按下了红键 SOS，请立即核实。');
+    }, 'red']]
+  );
 }
-document.querySelector('#reset').onclick = start;
-start();
+
+function triggerCheckin() {
+  setStepBar(0);
+  setStatus('等待回应', 'warn', '「请问您现在方便吗？方便的话请按一下绿键。」', '定时问候中', '');
+  renderPhone(
+    '已向老人发出定时问候',
+    '如果老人按了绿键，家人会收到安心回应；若超时没有回应，系统才会提醒家人联系老人。',
+    [
+      ['老人按绿键回应', () => {
+        setStepBar(5);
+        setStatus('已回应', '', '已收到老人的回应，设备继续安静待机。', '一切安好', 'ok');
+        renderPhone('收到回应：老人已按绿键', '本次定时问候已完成，无需进一步处理。', [['再试一次', startSim, 'outline']]);
+      }, 'green'],
+      ['模拟超时未回应', () => {
+        setStepBar(1);
+        setStatus('超时提醒', 'alert', '问候后迟迟没有收到按键回应，已提醒家人主动联系老人核实。', '待接手', 'alert');
+        notifyFamily('老人未回应本次定时问候，请打电话核实情况。');
+      }, 'outline']
+    ]
+  );
+}
+
+function notifyFamily(msg) {
+  renderPhone(
+    '微信提醒：' + msg,
+    '仅收到提醒还不算结束，家人需要点「我已收到」接手跟进。',
+    [
+      ['① 我已收到通知', contactStep, 'red'],
+      ['模拟无人接手', () => {
+        renderPhone(
+          '已尝试通知备用联系人',
+          '第一位联系人超时未接手，系统尝试通知备用联系人，避免求助石沉大海。',
+          [['① 备用联系人已收到', contactStep, 'red']]
+        );
+      }, 'outline']
+    ]
+  );
+}
+
+function contactStep() {
+  setStepBar(2);
+  setStatus('家人已接手', 'warn', '家人已确认收到提醒，设备继续等待最终处理结果。', '处理中', '');
+  renderPhone(
+    '② 正在联系老人',
+    '选择你接下来采取的实际行动：',
+    [
+      ['打电话联系老人', () => actionStep('已联系老人，电话接通')],
+      ['③ 前往或请人查看', () => actionStep('邻居已上门查看并协助')]
+    ]
+  );
+}
+
+function actionStep(result) {
+  setStepBar(3);
+  renderPhone(
+    '③ 已记录行动',
+    '当前记录：' + result + '。请确认老人安全后再关闭事件。',
+    [['④ 确认结果并结束', () => finishStep(result), 'green']]
+  );
+}
+
+function finishStep(result) {
+  setStepBar(5);
+  setStatus('已安全闭环', '', '本次求助已完成并留存记录，守护星回到待机状态。', '已完成', 'ok');
+  renderPhone(
+    '④ 本次处理已完成',
+    '归档结果：' + result + '。从提醒到关闭全程可追溯。',
+    [['再试一次', startSim, 'outline']]
+  );
+}
+
+document.querySelector('#btnSos').onclick = triggerSos;
+document.querySelector('#btnCheckin').onclick = triggerCheckin;
+document.querySelector('#btnOffline').onclick = triggerOfflineSos;
+document.querySelector('#reset').onclick = startSim;
+startSim();
