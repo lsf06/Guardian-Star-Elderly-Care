@@ -1,311 +1,657 @@
-// Mobile menu
-const menu = document.querySelector('.menu');
-const links = document.querySelector('nav');
-function setMenu(open) {
-  links.classList.toggle('open', open);
-  menu.setAttribute('aria-expanded', String(open));
-  menu.textContent = open ? '收起' : '菜单';
-}
-menu.onclick = () => setMenu(!links.classList.contains('open'));
-document.querySelector('header').addEventListener('click', event => {
-  if (event.target.closest('a')) setMenu(false);
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') setMenu(false);
-});
+(() => {
+  'use strict';
 
-// Audio previews with animated state
-const audio = new Audio();
-let activeVoice;
-function stopVoice() {
-  audio.pause();
-  if (activeVoice) {
-    activeVoice.classList.remove('is-playing');
-    activeVoice.querySelector('.voice-text').textContent = activeVoice.dataset.label;
-  }
-  activeVoice = null;
-}
-audio.onended = stopVoice;
-for (const button of document.querySelectorAll('[data-voice]')) {
-  const label = button.querySelector('.voice-text');
-  button.dataset.label = label.textContent;
-  button.onclick = () => {
-    const playing = activeVoice === button;
-    stopVoice();
-    if (playing) return;
-    activeVoice = button;
-    button.classList.add('is-playing');
-    label.textContent = '正在播放 · 点击停止';
-    audio.src = 'assets/audio/' + button.dataset.voice + '.wav';
-    audio.play().catch(error => {
-      if (error.name !== 'AbortError') {
-        stopVoice();
-        label.textContent = '播放失败，点击重试';
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  document.documentElement.classList.add('js');
+
+  /* ---------- Navigation ---------- */
+  const menuToggle = $('#menuToggle');
+  const navLinks = $('#links');
+
+  if (menuToggle && navLinks) {
+    const setMenuOpen = (open, returnFocus = false) => {
+      navLinks.classList.toggle('open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+      menuToggle.textContent = open ? '收起' : '菜单';
+      if (!open && returnFocus) menuToggle.focus();
+    };
+
+    menuToggle.addEventListener('click', () => {
+      setMenuOpen(!navLinks.classList.contains('open'));
+    });
+
+    navLinks.addEventListener('click', (event) => {
+      if (event.target.closest('a')) setMenuOpen(false);
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && navLinks.classList.contains('open')) {
+        setMenuOpen(false, true);
       }
     });
-  };
-}
 
-// 26s story video modal
-const dialog = document.querySelector('#storyDialog');
-const storyVideo = document.querySelector('#storyVideo');
-const demoVideo = document.querySelector('#demoVideo');
-function openStory() {
-  stopVoice();
-  if (demoVideo && !demoVideo.paused) demoVideo.pause();
-  dialog.showModal();
-  storyVideo.play().catch(() => { storyVideo.controls = true; });
-}
-document.querySelector('#watch').onclick = openStory;
-document.querySelector('#watchStoryLink').onclick = openStory;
-document.querySelector('#close').onclick = () => dialog.close();
-dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-dialog.onclose = () => {
-  storyVideo.pause();
-  storyVideo.currentTime = 0;
-};
-
-// 85s demo video chapter navigation
-const chapters = Array.from(document.querySelectorAll('.chapter'));
-function highlightChapter(sec) {
-  let current = chapters[0];
-  for (const ch of chapters) {
-    if (sec >= Number(ch.dataset.time)) current = ch;
+    document.addEventListener('click', (event) => {
+      if (!navLinks.classList.contains('open')) return;
+      if (navLinks.contains(event.target) || menuToggle.contains(event.target)) return;
+      setMenuOpen(false);
+    });
   }
-  for (const ch of chapters) ch.classList.toggle('is-active', ch === current);
-}
-for (const ch of chapters) {
-  ch.onclick = () => {
-    stopVoice();
-    const targetTime = Number(ch.dataset.time);
-    const jump = () => {
-      demoVideo.currentTime = targetTime;
-      highlightChapter(targetTime);
-      demoVideo.play().catch(() => { demoVideo.controls = true; });
-    };
-    if (demoVideo.readyState >= 1) {
-      jump();
-    } else {
-      demoVideo.addEventListener('loadedmetadata', jump, { once: true });
-      demoVideo.load();
+
+  /* ---------- Voice playback ---------- */
+  const voiceStatus = $('#voiceStatus');
+  const voiceButtons = $$('.voice-button[data-voice]');
+  const voiceSources = {
+    sos: 'assets/audio/sos.wav',
+    checkin: 'assets/audio/checkin.wav'
+  };
+  const voiceLabels = {
+    sos: '老人求助语音',
+    checkin: '定时问候语音'
+  };
+  const voiceButtonData = new Map();
+  let currentVoice = null;
+
+  const restoreVoiceButton = (button) => {
+    const data = voiceButtonData.get(button);
+    if (!data) return;
+    button.classList.remove('is-playing', 'voice-fallback');
+    data.textEl.textContent = data.originalText;
+  };
+
+  const stopVoice = (clearStatus = true) => {
+    if (currentVoice) {
+      const session = currentVoice;
+      currentVoice = null;
+      session.audio.pause();
+      try {
+        session.audio.currentTime = 0;
+      } catch (_) {
+        /* Some browsers reject seeking before metadata is ready. */
+      }
+      restoreVoiceButton(session.button);
     }
+    if (clearStatus && voiceStatus) voiceStatus.textContent = '';
   };
-}
-demoVideo.addEventListener('timeupdate', () => highlightChapter(demoVideo.currentTime));
 
-// Reusable view tabs (Family & Tech sections)
-for (const tab of document.querySelectorAll('.vtab')) {
-  tab.onclick = () => {
-    const group = tab.dataset.group;
-    const targetId = tab.dataset.target;
-    for (const btn of document.querySelectorAll(`.vtab[data-group="${group}"]`)) {
-      const active = btn === tab;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-selected', String(active));
-      const panel = document.getElementById(btn.dataset.target);
-      if (panel) panel.classList.toggle('is-active', panel.id === targetId);
-    }
-  };
-}
+  voiceButtons.forEach((button) => {
+    const textEl = $('.voice-text', button) || button;
+    voiceButtonData.set(button, {
+      textEl,
+      originalText: textEl.textContent
+    });
 
-// Dual-column interactive simulation
-const deviceDot = document.querySelector('#deviceDot');
-const deviceSay = document.querySelector('#deviceSay');
-const phoneBadge = document.querySelector('#phoneBadge');
-const stateEl = document.querySelector('#state');
-const actionsEl = document.querySelector('#actions');
-const miniSteps = Array.from(document.querySelectorAll('#miniSteps li'));
+    button.addEventListener('click', () => {
+      const key = button.dataset.voice;
+      const source = voiceSources[key];
+      if (!source) return;
 
-function setStepBar(current) {
-  for (const li of miniSteps) {
-    const n = Number(li.dataset.step);
-    li.classList.toggle('is-done', current > n || current === 5);
-    li.classList.toggle('is-now', current === n);
-  }
-}
+      if (currentVoice && currentVoice.button === button) {
+        stopVoice();
+        return;
+      }
 
-function setStatus(dotText, dotType, sayText, badgeText, badgeType) {
-  deviceDot.textContent = dotText;
-  deviceDot.className = 'status-dot' + (dotType ? ' ' + dotType : '');
-  deviceSay.textContent = sayText;
-  phoneBadge.textContent = badgeText;
-  phoneBadge.className = 'state-pill' + (badgeType ? ' ' + badgeType : '');
-}
+      stopVoice(false);
+      voiceButtons.forEach((other) => {
+        if (other !== button) restoreVoiceButton(other);
+      });
 
-function renderPhone(title, desc, choices) {
-  const h = document.createElement('h3');
-  h.textContent = title;
-  const p = document.createElement('p');
-  p.textContent = desc;
-  stateEl.replaceChildren(h, p);
-  actionsEl.replaceChildren();
-  for (const [label, handler, cls] of choices) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
-    if (cls) b.className = cls;
-    b.onclick = handler;
-    actionsEl.append(b);
-  }
-}
+      const data = voiceButtonData.get(button);
+      const audio = new Audio(source);
+      const session = {
+        button,
+        audio,
+        data,
+        failed: false
+      };
+      currentVoice = session;
 
-function startSim() {
-  setStepBar(0);
-  setStatus('待机中', '', '平日安静待机。遇到急事，或听到问候时，按下对应按键。', '等待事件', '');
-  renderPhone(
-    '还没有新的求助',
-    '试着在左侧按下「红键求助」或「模拟定时问候」，看看家人手机端会怎么响应。',
-    []
-  );
-}
+      button.classList.remove('voice-fallback');
+      button.classList.add('is-playing');
+      data.textEl.textContent = '正在播放 · 点击停止';
+      if (voiceStatus) voiceStatus.textContent = `正在播放：${voiceLabels[key] || '语音'}`;
 
-function triggerSos() {
-  setStepBar(1);
-  setStatus('正在呼救', 'alert', '设备正在现场大声呼救，并已向家人微信发送求助提醒。', '待接手', 'alert');
-  notifyFamily('老人按下了红键 SOS，请尽快确认情况。');
-}
+      const handleFailure = () => {
+        if (session.failed || currentVoice !== session) return;
+        session.failed = true;
+        currentVoice = null;
+        button.classList.remove('is-playing');
+        button.classList.add('voice-fallback');
+        data.textEl.textContent = '播放失败，点击重试';
+        if (voiceStatus) voiceStatus.textContent = '播放失败，请检查音频文件或稍后重试。';
+      };
 
-function triggerOfflineSos() {
-  setStepBar(0);
-  setStatus('断网离线', 'warn', '当前没有网络。红键仍可现场呼救，求助记录已先保存在设备本地。', '暂未收到', '');
-  renderPhone(
-    '网络中断，通知尚未送达',
-    '家人暂时不会收到微信提醒。设备会持续监测网络状态，恢复联网后自动补发。',
-    [['模拟恢复联网', () => {
-      setStepBar(1);
-      setStatus('已自动补发', 'alert', '网络已恢复，刚才保存的求助记录已自动补发给家人。', '已补发 · 待接手', 'alert');
-      notifyFamily('【离线补发】老人此前按下了红键 SOS，请立即核实。');
-    }, 'red']]
-  );
-}
+      audio.addEventListener('ended', () => {
+        if (currentVoice === session) stopVoice();
+      });
+      audio.addEventListener('error', handleFailure);
 
-function triggerCheckin() {
-  setStepBar(0);
-  setStatus('等待回应', 'warn', '「请问您现在方便吗？方便的话请按一下绿键。」', '定时问候中', '');
-  renderPhone(
-    '已向老人发出定时问候',
-    '如果老人按了绿键，家人会收到安心回应；若超时没有回应，系统才会提醒家人联系老人。',
-    [
-      ['老人按绿键回应', () => {
-        setStepBar(5);
-        setStatus('已回应', '', '已收到老人的回应，设备继续安静待机。', '一切安好', 'ok');
-        renderPhone('收到回应：老人已按绿键', '本次定时问候已完成，无需进一步处理。', [['再试一次', startSim, 'outline']]);
-      }, 'green'],
-      ['模拟超时未回应', () => {
-        setStepBar(1);
-        setStatus('超时提醒', 'alert', '问候后迟迟没有收到按键回应，已提醒家人主动联系老人核实。', '待接手', 'alert');
-        notifyFamily('老人未回应本次定时问候，请打电话核实情况。');
-      }, 'outline']
-    ]
-  );
-}
+      try {
+        const playResult = audio.play();
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch((error) => {
+            if (error && error.name === 'AbortError') return;
+            handleFailure();
+          });
+        }
+      } catch (error) {
+        if (!error || error.name !== 'AbortError') handleFailure();
+      }
+    });
+  });
 
-function notifyFamily(msg) {
-  renderPhone(
-    '微信提醒：' + msg,
-    '仅收到提醒还不算结束，家人需要点「我已收到」接手跟进。',
-    [
-      ['① 我已收到通知', contactStep, 'red'],
-      ['模拟无人接手', () => {
-        renderPhone(
-          '已尝试通知备用联系人',
-          '第一位联系人超时未接手，系统尝试通知备用联系人，避免求助石沉大海。',
-          [['① 备用联系人已收到', contactStep, 'red']]
-        );
-      }, 'outline']
-    ]
-  );
-}
+  /* ---------- Video coordination and story dialog ---------- */
+  const storyVideo = $('#storyVideo');
+  const demoVideo = $('#demoVideo');
+  const realDemoVideo = $('#realDemoVideo');
+  const allVideos = [storyVideo, demoVideo, realDemoVideo].filter(Boolean);
 
-function contactStep() {
-  setStepBar(2);
-  setStatus('家人已接手', 'warn', '家人已确认收到提醒，设备继续等待最终处理结果。', '处理中', '');
-  renderPhone(
-    '② 正在联系老人',
-    '选择你接下来采取的实际行动：',
-    [
-      ['打电话联系老人', () => actionStep('已联系老人，电话接通')],
-      ['③ 前往或请人查看', () => actionStep('邻居已上门查看并协助')]
-    ]
-  );
-}
+  allVideos.forEach((video) => {
+    video.addEventListener('play', () => {
+      allVideos.forEach((other) => {
+        if (other !== video && !other.paused) other.pause();
+      });
+      stopVoice(false);
+    });
+  });
 
-function actionStep(result) {
-  setStepBar(3);
-  renderPhone(
-    '③ 已记录行动',
-    '当前记录：' + result + '。请确认老人安全后再关闭事件。',
-    [['④ 确认结果并结束', () => finishStep(result), 'green']]
-  );
-}
+  const storyDialog = $('#storyDialog');
+  const storyCloseButton = $('#close');
+  const storyTriggers = [$('#watch'), $('#watchStoryLink')].filter(Boolean);
+  let dialogTrigger = null;
 
-function finishStep(result) {
-  setStepBar(5);
-  setStatus('已安全闭环', '', '本次求助已完成并留存记录，守护星回到待机状态。', '已完成', 'ok');
-  renderPhone(
-    '④ 本次处理已完成',
-    '归档结果：' + result + '。从提醒到关闭全程可追溯。',
-    [['再试一次', startSim, 'outline']]
-  );
-}
-
-document.querySelector('#btnSos').onclick = triggerSos;
-document.querySelector('#btnCheckin').onclick = triggerCheckin;
-document.querySelector('#btnOffline').onclick = triggerOfflineSos;
-document.querySelector('#reset').onclick = startSim;
-startSim();
-
-// Subtle link pulse on simulator interaction
-const simLink = document.querySelector('#simLink');
-function pulseLink() {
-  if (!simLink) return;
-  simLink.classList.remove('is-pulse');
-  void simLink.offsetWidth;
-  simLink.classList.add('is-pulse');
-}
-for (const btnId of ['#btnSos', '#btnCheckin', '#btnOffline']) {
-  document.querySelector(btnId).addEventListener('click', pulseLink);
-}
-
-// Header scroll state + reading progress bar + nav scroll spy
-const headerEl = document.querySelector('header');
-const progressEl = document.querySelector('#scrollProgress');
-const navLinks = Array.from(document.querySelectorAll('header nav a'));
-const sections = navLinks.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
-
-function updateScrollUI() {
-  const y = window.scrollY;
-  headerEl.classList.toggle('is-scrolled', y > 24);
-  const max = document.documentElement.scrollHeight - window.innerHeight;
-  if (progressEl && max > 0) {
-    progressEl.style.width = Math.min(100, Math.max(0, (y / max) * 100)).toFixed(2) + '%';
-  }
-  let currentId = '';
-  for (const sec of sections) {
-    if (y + 180 >= sec.offsetTop) currentId = sec.id;
-  }
-  for (const a of navLinks) {
-    a.classList.toggle('is-current', a.getAttribute('href') === '#' + currentId);
-  }
-}
-window.addEventListener('scroll', updateScrollUI, { passive: true });
-updateScrollUI();
-
-// Gentle scroll-reveal for cards and blocks
-const revealTargets = document.querySelectorAll(
-  '.sec-head, .key-card, .scene-banner, .demo-stage, .family-grid, .sim-board, .metric-card, .tech-showcase, .faq-side, .faq-list'
-);
-if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-        observer.unobserve(entry.target);
+  const finishDialogClose = () => {
+    if (storyDialog) storyDialog.classList.remove('is-open');
+    if (storyVideo) {
+      storyVideo.pause();
+      try {
+        storyVideo.currentTime = 0;
+      } catch (_) {
+        /* Ignore reset errors while metadata is unavailable. */
       }
     }
-  }, { threshold: 0.12, rootMargin: '0px 0px -30px 0px' });
-  for (const el of revealTargets) {
-    el.classList.add('reveal');
-    observer.observe(el);
+    if (dialogTrigger && document.contains(dialogTrigger)) {
+      dialogTrigger.focus();
+    }
+    dialogTrigger = null;
+  };
+
+  const closeStoryDialog = () => {
+    if (!storyDialog) return;
+    const isModal = typeof storyDialog.close === 'function' && storyDialog.matches(':modal');
+    if (isModal) {
+      try {
+        storyDialog.close();
+      } catch (_) {
+        storyDialog.removeAttribute('open');
+      }
+    } else {
+      storyDialog.removeAttribute('open');
+    }
+    finishDialogClose();
+  };
+
+  const openStoryDialog = (event) => {
+    if (!storyDialog) return;
+    if (event) event.preventDefault();
+    dialogTrigger = event && event.currentTarget ? event.currentTarget : document.activeElement;
+    if (storyDialog.open) return;
+
+    let openedAsModal = false;
+    if (typeof storyDialog.showModal === 'function') {
+      try {
+        storyDialog.showModal();
+        openedAsModal = storyDialog.open;
+      } catch (_) {
+        openedAsModal = false;
+      }
+    }
+    if (!openedAsModal) {
+      storyDialog.setAttribute('open', '');
+      storyDialog.classList.add('is-open');
+    }
+    if (storyCloseButton) storyCloseButton.focus();
+  };
+
+  storyTriggers.forEach((trigger) => {
+    trigger.addEventListener('click', openStoryDialog);
+  });
+
+  if (storyDialog) {
+    storyDialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      closeStoryDialog();
+    });
+    storyDialog.addEventListener('close', finishDialogClose);
+    storyDialog.addEventListener('click', (event) => {
+      if (event.target === storyDialog) closeStoryDialog();
+    });
   }
-}
+  if (storyCloseButton) {
+    storyCloseButton.addEventListener('click', closeStoryDialog);
+  }
+
+  /* ---------- Video chapter highlighting ---------- */
+  const chapterPanels = $$('.chapter-panel[data-video]');
+  const chapterVideoIds = Array.from(new Set(chapterPanels.map((panel) => panel.dataset.video)));
+  const activeChapterByVideo = new Map();
+
+  const updateChapters = (video) => {
+    if (!video) return;
+    const chapters = chapterPanels.filter((panel) => panel.dataset.video === video.id);
+    if (!chapters.length) return;
+
+    const targetTime = video.currentTime + 0.05;
+    let active = null;
+    chapters.forEach((chapter) => {
+      const start = Number(chapter.dataset.time);
+      if (Number.isFinite(start) && start <= targetTime) active = chapter;
+    });
+    if (!active) active = chapters[0];
+    if (activeChapterByVideo.get(video.id) === active) return;
+
+    chapters.forEach((chapter) => {
+      chapter.classList.toggle('is-active', chapter === active);
+    });
+    activeChapterByVideo.set(video.id, active);
+  };
+
+  chapterPanels.forEach((panel) => {
+    panel.addEventListener('click', () => {
+      const video = document.getElementById(panel.dataset.video);
+      if (!video) return;
+      const time = Number(panel.dataset.time);
+      if (Number.isFinite(time)) {
+        try {
+          video.currentTime = time;
+        } catch (_) {
+          return;
+        }
+      }
+      try {
+        const playResult = video.play();
+        if (playResult && typeof playResult.catch === 'function') {
+          playResult.catch((error) => {
+            if (error && error.name === 'AbortError') return;
+          });
+        }
+      } catch (error) {
+        if (error && error.name === 'AbortError') return;
+      }
+    });
+  });
+
+  chapterVideoIds.forEach((id) => {
+    const video = document.getElementById(id);
+    if (!video) return;
+    video.addEventListener('timeupdate', () => updateChapters(video));
+    video.addEventListener('loadedmetadata', () => updateChapters(video));
+    updateChapters(video);
+  });
+
+  /* ---------- Accessible tabs ---------- */
+  $$('.tab-shell[data-group]').forEach((shell) => {
+    const tabs = $$('.tab[role="tab"], .tab', shell);
+    const panels = $$('.tab-panel', shell);
+    if (!tabs.length) return;
+
+    const activateTab = (nextTab, focusTab = false) => {
+      const panelId = nextTab.getAttribute('aria-controls');
+      tabs.forEach((tab) => {
+        const selected = tab === nextTab;
+        tab.setAttribute('aria-selected', String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        tab.classList.toggle('is-active', selected);
+      });
+      panels.forEach((panel) => {
+        const selected = panel.id === panelId;
+        panel.hidden = !selected;
+        panel.classList.toggle('is-active', selected);
+      });
+      if (focusTab) nextTab.focus();
+    };
+
+    let initialTab = tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') ||
+      tabs.find((tab) => tab.classList.contains('is-active')) || tabs[0];
+    activateTab(initialTab);
+
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => activateTab(tab));
+      tab.addEventListener('keydown', (event) => {
+        let nextIndex = null;
+        if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+        if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+        if (event.key === 'Home') nextIndex = 0;
+        if (event.key === 'End') nextIndex = tabs.length - 1;
+        if (nextIndex === null) return;
+        event.preventDefault();
+        activateTab(tabs[nextIndex], true);
+      });
+    });
+  });
+
+  /* ---------- Workflow simulator ---------- */
+  const deviceDot = $('#deviceDot');
+  const resetButton = $('#reset');
+  const deviceSay = $('#deviceSay');
+  const btnCheckin = $('#btnCheckin');
+  const btnSos = $('#btnSos');
+  const btnOffline = $('#btnOffline');
+  const simLink = $('#simLink');
+  const simLinkStatus = $('#simLinkStatus');
+  const phoneBadge = $('#phoneBadge');
+  const simState = $('#state');
+  const actions = $('#actions');
+  const miniSteps = $('#miniSteps');
+  const workflowSteps = miniSteps ? $$('li[data-step]', miniSteps) : $$('.mini-steps li[data-step]');
+
+  let mode = 'online';
+  let pending = false;
+  let workflowStage = 0;
+  let pulseTimer = null;
+
+  const setWorkflowSteps = (doneThrough = -1, nowStep = -1) => {
+    workflowSteps.forEach((item, index) => {
+      const value = Number.isFinite(Number(item.dataset.step)) ? Number(item.dataset.step) : index;
+      item.classList.toggle('is-done', value <= doneThrough);
+      item.classList.toggle('is-now', value === nowStep);
+    });
+  };
+
+  const clearWorkflowSteps = () => setWorkflowSteps(-1, -1);
+
+  const setSimulatorActions = (items) => {
+    if (!actions) return;
+    actions.innerHTML = '';
+    items.forEach(({ action, label }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sim-action';
+      button.dataset.action = action;
+      button.textContent = label;
+      actions.appendChild(button);
+    });
+  };
+
+  const updateNetworkUI = () => {
+    const offline = mode === 'offline';
+    if (btnOffline) {
+      btnOffline.setAttribute('aria-pressed', String(offline));
+      btnOffline.textContent = offline ? '恢复网络' : '模拟断网';
+    }
+    if (simLinkStatus) simLinkStatus.textContent = offline ? '离线' : '在线';
+    if (simLink) simLink.classList.toggle('is-offline', offline);
+    if (deviceDot) deviceDot.classList.toggle('is-offline', offline);
+  };
+
+  const pulseSimLink = () => {
+    if (!simLink) return;
+    if (pulseTimer) clearTimeout(pulseTimer);
+    simLink.classList.remove('is-pulse');
+    void simLink.offsetWidth;
+    simLink.classList.add('is-pulse');
+    pulseTimer = setTimeout(() => {
+      if (simLink) simLink.classList.remove('is-pulse');
+      pulseTimer = null;
+    }, 700);
+  };
+
+  if (simLink) {
+    simLink.addEventListener('animationend', () => {
+      simLink.classList.remove('is-pulse');
+      if (pulseTimer) {
+        clearTimeout(pulseTimer);
+        pulseTimer = null;
+      }
+    });
+  }
+
+  const resetSimulator = () => {
+    mode = 'online';
+    pending = false;
+    workflowStage = 0;
+    if (pulseTimer) {
+      clearTimeout(pulseTimer);
+      pulseTimer = null;
+    }
+    if (simLink) simLink.classList.remove('is-pulse');
+
+    clearWorkflowSteps();
+    setSimulatorActions([]);
+    updateNetworkUI();
+
+    if (phoneBadge) phoneBadge.textContent = '待机';
+    if (deviceSay) deviceSay.textContent = '设备待机中。按红键求助，或按绿键回应本次问候。';
+    if (simState) simState.textContent = '等待事件。这里只做流程演示，不会真的发送微信或拨打电话。';
+  };
+
+  const showAlertHandoff = (restored) => {
+    pending = false;
+    workflowStage = 0;
+    if (phoneBadge) phoneBadge.textContent = '新求助';
+    if (deviceSay) {
+      deviceSay.textContent = restored
+        ? '网络已恢复，离线期间暂存的求助已自动补发，现场语音呼救可用。'
+        : '现场语音呼救并已通过微信提醒家人。';
+    }
+    if (simState) {
+      simState.textContent = restored
+        ? '暂存的求助已自动补发并送达，家人端已收到提醒，至少需要有人接手。'
+        : '家人端已收到求助提醒，但至少需要有人接手，流程尚未结束。';
+    }
+    setWorkflowSteps(-1, 0);
+    setSimulatorActions([
+      { action: 'ack', label: '我已收到' },
+      { action: 'no-answer', label: '模拟无人接手' }
+    ]);
+    pulseSimLink();
+  };
+
+  const handleSimulatorAction = (action) => {
+    if (action === 'ack') {
+      workflowStage = 1;
+      if (phoneBadge) phoneBadge.textContent = '处理中';
+      if (simState) simState.textContent = '你已接手本次求助。请选择下一步：正在联系老人，或前往 / 请人帮忙。';
+      setWorkflowSteps(0, 1);
+      setSimulatorActions([
+        { action: 'contact', label: '正在联系老人' },
+        { action: 'go', label: '前往或请人帮忙' }
+      ]);
+      return;
+    }
+
+    if (action === 'no-answer') {
+      if (phoneBadge) phoneBadge.textContent = '待接手';
+      if (simState) {
+        simState.textContent = '当前仅演示：备用联系人独立推送仍待实测，不能视为已升级或已验证。家人端仍需有人接手。';
+      }
+      return;
+    }
+
+    if (action === 'contact' || action === 'go') {
+      workflowStage = 2;
+      if (phoneBadge) phoneBadge.textContent = '处理中';
+      if (simState) {
+        simState.textContent = action === 'contact'
+          ? '你正在联系老人，请记录本次行动。'
+          : '你正在前往或安排他人帮忙，请记录本次行动。';
+      }
+      setWorkflowSteps(1, 2);
+      setSimulatorActions([{ action: 'record', label: '记录行动' }]);
+      return;
+    }
+
+    if (action === 'record') {
+      workflowStage = 3;
+      if (phoneBadge) phoneBadge.textContent = '处理中';
+      if (simState) simState.textContent = '行动的处置记录已写入。请确认结果后结束本次事件。';
+      setWorkflowSteps(2, 3);
+      setSimulatorActions([{ action: 'finish', label: '确认结果并结束' }]);
+      return;
+    }
+
+    if (action === 'finish') {
+      workflowStage = 4;
+      if (phoneBadge) phoneBadge.textContent = '已结束';
+      if (deviceSay) deviceSay.textContent = '流程演示结束，可点击重置重新开始。';
+      if (simState) simState.textContent = '事件已确认并正式关闭。本轮流程演示结束。';
+      setWorkflowSteps(3, -1);
+      setSimulatorActions([]);
+    }
+  };
+
+  if (actions) {
+    actions.addEventListener('click', (event) => {
+      const button = event.target.closest('button[data-action]');
+      if (!button || !actions.contains(button)) return;
+      handleSimulatorAction(button.dataset.action);
+    });
+  }
+
+  if (btnSos) {
+    btnSos.addEventListener('click', () => {
+      if (mode === 'offline') {
+        pending = true;
+        workflowStage = 0;
+        if (phoneBadge) phoneBadge.textContent = '待补发';
+        if (deviceSay) deviceSay.textContent = '设备已离线：现场语音呼救仍可用，求助已在本机暂存。';
+        if (simState) {
+          simState.textContent = '设备当前离线：求助已在本机缓存，恢复网络后会自动补发；尚未通过微信通知家人。';
+        }
+        clearWorkflowSteps();
+        setSimulatorActions([]);
+        return;
+      }
+      showAlertHandoff(false);
+    });
+  }
+
+  if (btnCheckin) {
+    btnCheckin.addEventListener('click', () => {
+      if (mode === 'offline') {
+        workflowStage = 0;
+        if (phoneBadge) phoneBadge.textContent = '待补发';
+        if (deviceSay) deviceSay.textContent = '本次问候的回应已在本机记录，尚未发送给家人。';
+        if (simState) simState.textContent = '本次回应已记录，恢复网络后补发。';
+        clearWorkflowSteps();
+        setSimulatorActions([]);
+        return;
+      }
+
+      workflowStage = 0;
+      if (phoneBadge) phoneBadge.textContent = '已回应';
+      if (deviceSay) deviceSay.textContent = '本次问候已回应，无需提醒家人。';
+      if (simState) simState.textContent = '本次问候已回应，无需进入家人处理流程。';
+      clearWorkflowSteps();
+      setSimulatorActions([]);
+    });
+  }
+
+  if (btnOffline) {
+    btnOffline.addEventListener('click', () => {
+      if (mode === 'online') {
+        mode = 'offline';
+        updateNetworkUI();
+        return;
+      }
+
+      mode = 'online';
+      updateNetworkUI();
+      if (pending) showAlertHandoff(true);
+    });
+  }
+
+  if (resetButton) resetButton.addEventListener('click', resetSimulator);
+  resetSimulator();
+
+  /* ---------- Header, scroll progress and current navigation item ---------- */
+  const siteHeader = $('.site-header');
+  const scrollProgress = $('#scrollProgress');
+  const sectionIds = ['home', 'experience', 'real-demo', 'demo', 'family', 'workflow', 'technology', 'boundary'];
+  const sections = sectionIds.map((id) => document.getElementById(id)).filter(Boolean);
+  const navigationLinks = $$('.site-nav a[href^="#"]');
+  let scrollTicking = false;
+
+  const updateScrollUI = () => {
+    const scrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+    if (siteHeader) siteHeader.classList.toggle('is-scrolled', scrollTop > 24);
+
+    if (scrollProgress) {
+      const scrollable = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+      const percent = Math.min(scrollTop / scrollable, 1) * 100;
+      scrollProgress.style.width = `${percent}%`;
+    }
+
+    let currentId = '';
+    const viewportBottom = scrollTop + window.innerHeight;
+    const atBottom = viewportBottom >= document.documentElement.scrollHeight - 2;
+    if (atBottom && sectionIds.length) {
+      currentId = sectionIds[sectionIds.length - 1];
+    } else {
+      const probe = scrollTop + Math.min(150, window.innerHeight * 0.22);
+      sections.forEach((section) => {
+        if (section.offsetTop <= probe) currentId = section.id;
+      });
+    }
+
+    navigationLinks.forEach((link) => {
+      const target = (link.getAttribute('href') || '').slice(1);
+      const active = target === currentId;
+      link.classList.toggle('is-current', active);
+      if (active) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+  };
+
+  const requestScrollUpdate = () => {
+    if (scrollTicking) return;
+    scrollTicking = true;
+    window.requestAnimationFrame(() => {
+      updateScrollUI();
+      scrollTicking = false;
+    });
+  };
+
+  window.addEventListener('scroll', requestScrollUpdate, { passive: true });
+  window.addEventListener('resize', requestScrollUpdate);
+  updateScrollUI();
+
+  /* ---------- Reveal on scroll ---------- */
+  const revealTargets = $$([
+    '.section-head',
+    '.key-grid',
+    '.video-shell',
+    '.chapter-list',
+    '.field-notes',
+    '.loop-steps',
+    '.sim-board',
+    '.tech-board',
+    '.metrics',
+    '.boundary-grid'
+  ].join(','));
+
+  const prefersReducedMotion = typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+    revealTargets.forEach((element) => element.classList.add('is-visible'));
+  } else {
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+
+    revealTargets.forEach((element) => {
+      const rect = element.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.92 && rect.bottom > 0) {
+        element.classList.add('is-visible');
+      } else {
+        revealObserver.observe(element);
+      }
+    });
+  }
+})();
