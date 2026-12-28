@@ -210,7 +210,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 - **当前功能真机**：两个 Ø60 按键 + ABS 150×100×70 外壳；与 H1 / H2-F 的 60 mm 确认 + 22 mm SOS 目标不同，**不要混版**。
 - **展示海报**：800 × 2000 mm，两版并存——[`prototype/poster/star-exhibit.pdf`](prototype/poster/star-exhibit.pdf)（2026-12-21「惦记」版，暖调叙事，当前网站与飞书引用）与 [`guardianstar_poster_800x2000_CMYK.pdf`](prototype/poster/guardianstar_poster_800x2000_CMYK.pdf)（2026-12-20 证据版），规格与内容说明见 [`prototype/poster/README.md`](prototype/poster/README.md)；旧 80×160 cm 版已过时。
 - **85 秒演示视频**：`assets/video/guardianstar-demo-85s.mp4`，无音轨；脚本与画面依据见 [`docs/视频脚本与说明_2026-12-20.md`](docs/视频脚本与说明_2026-12-20.md)。
-- **实拍产品介绍视频（2026-12-27，老师作业成片）**：`assets/video/guardianstar-real-demo.mp4`，**2 分 48 秒**、1920×1080、30 fps、有旁白与字幕（同目录 `.srt` / `.vtt`，封面 `guardianstar-real-demo-poster.jpg`）。五章真机实拍：01 硬件近景（红键/绿键/雷达/门磁/离线音箱）→ 02 断网按红键播报与联网 ≤60 秒补发 → 03 雷达主动确认与绿键 → 04 一次完整事件（手机 ①→②→④ 关闭 + 树莓派终端同事件时间线）→ 05 可选功能陪聊；旁白为合成语音，设备播报/陪聊为现场原声；素材对应、诚实标注与未用片段见 [`docs/实拍视频成片说明_2026-12-27.md`](docs/实拍视频成片说明_2026-12-27.md)。
+- **实拍产品介绍视频（2026-12-27 拍 / 12-28 场景版重剪，老师作业成片）**：`assets/video/guardianstar-real-demo.mp4`，**3 分 04.6 秒**、1920×1080、30 fps、有旁白与字幕（同目录 `.srt` / `.vtt`，封面 `guardianstar-real-demo-poster.jpg`）。按「张奶奶一个晚上」场景化重剪为五章：01 认识这台终端（19:05，五件硬件近景）→ 02 女儿手机上的一次闭环（19:18:35，手机 ①→②→④ 关闭 + 树莓派终端同事件时间线）→ 03 断网时的一声求助（19:32 红键播报 + 联网 ≤60 秒补发）→ 04 不按键，也会被关心（19:53 雷达主动确认与绿键）→ 05 可选功能：陪聊（21:03）；旁白为合成语音（28 句），设备播报/陪聊为现场原声；场景条时间对齐素材真实时间戳；素材对应、诚实标注与未用片段见 [`docs/实拍视频成片说明_2026-12-27.md`](docs/实拍视频成片说明_2026-12-27.md)。
 - **不要混版**：当前功能真机仍是两个 Ø60 按键；H1 外观版才是 60 mm 确认 + 22 mm SOS。功能版需先把红键换到 22 mm，再重测高度/手感，内部支架、线束、散热与音箱腔体也另做。
 - 全部文件在 [`prototype/`](prototype/)，说明见 [`prototype/README.md`](prototype/README.md)。网页入口：站点“内部结构”与“已验证”栏目。
 
@@ -245,7 +245,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 | 期末样机 / 工厂打样文件 | [`prototype/README.md`](prototype/README.md) |
 | 85 秒演示视频的脚本、时间轴与边界 | [docs/视频脚本与说明_2026-12-20.md](docs/视频脚本与说明_2026-12-20.md) |
 | 老师作业：手机实拍产品介绍视频怎么拍 | [docs/实拍视频拍摄脚本_2026-12-26.md](docs/实拍视频拍摄脚本_2026-12-26.md) |
-| 老师作业成片：已剪好的实拍产品介绍视频（2:48，五章） | [docs/实拍视频成片说明_2026-12-27.md](docs/实拍视频成片说明_2026-12-27.md) ／ `assets/video/guardianstar-real-demo.mp4` |
+| 老师作业成片：已剪好的实拍产品介绍视频（3:05，场景版五章） | [docs/实拍视频成片说明_2026-12-27.md](docs/实拍视频成片说明_2026-12-27.md) ／ `assets/video/guardianstar-real-demo.mp4` |
 | 多端展示共用的事实源文本 | [docs/多端同步源文本_2026-12-20.md](docs/多端同步源文本_2026-12-20.md) |
 | 网站本次改版与同步状态 | [docs/网站同步说明_2026-12-20.md](docs/网站同步说明_2026-12-20.md) |
 | H2-F 工厂交底 / 打样预算 | [prototype/factory/README.md](prototype/factory/README.md) |
