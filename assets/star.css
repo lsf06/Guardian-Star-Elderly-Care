@@ -2181,6 +2181,119 @@ html.js .reveal:not(.is-visible) {
   }
 }
 
+/* Warm poster palette */
+:root {
+  --green: #376455;
+  --teal: #6f8b79;
+  --gold: #d4a36a;
+  --paper: #fbf5ea;
+  --ivory: #fffdf9;
+  --coral: #b63e20;
+  --ink: #2f2219;
+  --muted: #6b584b;
+  --orange: #cf602f;
+  --red: #b63e20;
+  --amber: #f6c391;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 88% 12%, rgba(246, 195, 145, 0.12), transparent 60%),
+    radial-gradient(900px 500px at 12% 48%, rgba(207, 96, 47, 0.04), transparent 55%),
+    var(--paper);
+}
+
+.site-header {
+  background: rgba(251, 245, 234, 0.94);
+  border-bottom-color: rgba(47, 34, 25, 0.12);
+}
+
+.site-header.is-scrolled,
+html.js .site-header.is-scrolled {
+  background: rgba(251, 245, 234, 0.98);
+  border-color: rgba(47, 34, 25, 0.18);
+  box-shadow: 0 12px 30px rgba(56, 31, 10, 0.08);
+}
+
+.hero {
+  background:
+    radial-gradient(680px 420px at 78% 28%, rgba(246, 195, 145, 0.18), transparent 62%),
+    linear-gradient(180deg, #3c2c21 0%, #261b14 100%);
+}
+
+.hero::before {
+  background-image:
+    linear-gradient(rgba(246, 195, 145, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(246, 195, 145, 0.045) 1px, transparent 1px);
+}
+
+.button,
+.button-gold {
+  border-color: var(--orange);
+  background: var(--orange);
+  color: #fffaf2;
+}
+
+.button:hover,
+.button-gold:hover {
+  background: #b94e25;
+}
+
+.button-outline {
+  border-color: rgba(251, 245, 234, 0.52);
+}
+
+.button-outline:hover {
+  border-color: var(--amber);
+  background: rgba(246, 195, 145, 0.14);
+}
+
+.experience,
+.family,
+.technology,
+.boundary {
+  background: var(--ivory);
+}
+
+.key-card {
+  border-color: rgba(47, 34, 25, 0.12);
+  background: #fffdf9;
+  box-shadow: 0 12px 32px rgba(56, 31, 10, 0.06);
+}
+
+.badge {
+  background: rgba(47, 34, 25, 0.9);
+}
+
+.real-demo,
+.demo-film {
+  background: linear-gradient(180deg, #3c2c21 0%, #261b14 100%);
+}
+
+.workflow {
+  background: #f1ebdf;
+}
+
+.sim-device,
+.sim-phone,
+.metric-card,
+.tech-board .tab-shell,
+.boundary-side {
+  border-color: rgba(47, 34, 25, 0.12);
+  background: #fffdf9;
+  box-shadow: 0 16px 38px rgba(56, 31, 10, 0.06);
+}
+
+.boundary-side {
+  background: #f5eee2;
+  border-left-color: var(--orange);
+}
+
+.site-footer {
+  background: linear-gradient(180deg, #3c2c21 0%, #261b14 100%);
+  border-top-color: var(--gold);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
