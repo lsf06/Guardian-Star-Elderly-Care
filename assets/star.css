@@ -508,6 +508,46 @@ html.js .site-header.is-scrolled {
   line-height: 1.85;
 }
 
+.hero-loop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 610px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ivory);
+}
+
+.hero-loop li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hero-loop li[aria-hidden="true"] {
+  color: var(--gold);
+  font-size: 20px;
+}
+
+.hero-loop b {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(200, 160, 90, 0.75);
+  border-radius: 50%;
+  color: var(--gold);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.hero-loop span {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -570,7 +610,7 @@ html.js .site-header.is-scrolled {
 
 .hero-frame img {
   width: 100%;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 5 / 4;
   border-radius: 2px;
   object-fit: cover;
 }
@@ -798,6 +838,11 @@ html.js .site-header.is-scrolled {
   aspect-ratio: 16 / 9;
   background: #081c18;
   object-fit: contain;
+}
+
+.real-demo .section-intro,
+.demo-film .section-intro {
+  max-width: 560px;
 }
 
 .real-demo {
@@ -1975,6 +2020,24 @@ html.js .reveal:not(.is-visible) {
     letter-spacing: -0.04em;
     overflow-wrap: anywhere;
   }
+  .hero-loop {
+    gap: 7px;
+    justify-content: space-between;
+  }
+  .hero-loop li {
+    gap: 5px;
+  }
+  .hero-loop li[aria-hidden="true"] {
+    font-size: 16px;
+  }
+  .hero-loop b {
+    width: 24px;
+    height: 24px;
+    font-size: 10px;
+  }
+  .hero-loop span {
+    font-size: 12px;
+  }
   .hero-actions {
     display: flex;
     flex-direction: column;
@@ -1997,6 +2060,9 @@ html.js .reveal:not(.is-visible) {
   }
   .hero-frame {
     padding: 10px;
+  }
+  .hero-frame img {
+    aspect-ratio: 16 / 10;
   }
   .hero-rail {
     display: grid;
@@ -2105,6 +2171,9 @@ html.js .reveal:not(.is-visible) {
   .sim-key,
   .doc-link {
     max-width: 100%;
+  }
+  .video-shell video {
+    aspect-ratio: 4 / 3;
   }
   img,
   video {
