@@ -76,6 +76,7 @@ function highlightChapter(sec) {
   setActiveChapter(current);
 }
 function applySeek(targetTime, label) {
+  if (label) showLoading('正在跳到 ' + label + '…');
   const done = () => hideLoading();
   demoVideo.addEventListener('seeked', done, { once: true });
   demoVideo.addEventListener('playing', done, { once: true });
@@ -84,7 +85,6 @@ function applySeek(targetTime, label) {
   highlightChapter(targetTime);
   const playing = demoVideo.play();
   if (playing && playing.catch) playing.catch(() => { demoVideo.controls = true; });
-  if (label) showLoading('正在跳到 ' + label + '…');
 }
 function onChapterMeta() {
   demoVideo.removeEventListener('error', onChapterError);
