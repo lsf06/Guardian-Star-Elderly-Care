@@ -46,52 +46,101 @@ for (const button of document.querySelectorAll('[data-voice]')) {
   };
 }
 
-// 26s story video modal
-const dialog = document.querySelector('#storyDialog');
-const storyVideo = document.querySelector('#storyVideo');
+// Real demo video: hero play + robust chapter navigation
 const demoVideo = document.querySelector('#demoVideo');
-function openStory() {
-  stopVoice();
-  if (demoVideo && !demoVideo.paused) demoVideo.pause();
-  dialog.showModal();
-  storyVideo.play().catch(() => { storyVideo.controls = true; });
-}
-document.querySelector('#watch').onclick = openStory;
-document.querySelector('#watchStoryLink').onclick = openStory;
-document.querySelector('#close').onclick = () => dialog.close();
-dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-dialog.onclose = () => {
-  storyVideo.pause();
-  storyVideo.currentTime = 0;
-};
-
-// 85s demo video chapter navigation
+const demoSection = document.querySelector('#demo');
+const videoFrame = document.querySelector('.video-frame');
+const videoLoading = document.querySelector('#videoLoading');
 const chapters = Array.from(document.querySelectorAll('.chapter'));
+let seekTarget = null;
+
+function showLoading(text) {
+  if (!videoLoading) return;
+  videoLoading.textContent = text;
+  videoLoading.hidden = false;
+  if (videoFrame) videoFrame.classList.add('is-loading');
+}
+function hideLoading() {
+  if (!videoLoading) return;
+  videoLoading.hidden = true;
+  if (videoFrame) videoFrame.classList.remove('is-loading');
+}
+function setActiveChapter(ch) {
+  for (const item of chapters) item.classList.toggle('is-active', item === ch);
+}
 function highlightChapter(sec) {
   let current = chapters[0];
   for (const ch of chapters) {
     if (sec >= Number(ch.dataset.time)) current = ch;
   }
-  for (const ch of chapters) ch.classList.toggle('is-active', ch === current);
+  setActiveChapter(current);
+}
+function applySeek(targetTime, label) {
+  const done = () => hideLoading();
+  demoVideo.addEventListener('seeked', done, { once: true });
+  demoVideo.addEventListener('playing', done, { once: true });
+  window.setTimeout(done, 1400);
+  try { demoVideo.currentTime = targetTime; } catch (error) {}
+  highlightChapter(targetTime);
+  const playing = demoVideo.play();
+  if (playing && playing.catch) playing.catch(() => { demoVideo.controls = true; });
+  if (label) showLoading('正在跳到 ' + label + '…');
+}
+function onChapterMeta() {
+  demoVideo.removeEventListener('error', onChapterError);
+  if (seekTarget === null) { hideLoading(); return; }
+  const target = seekTarget;
+  seekTarget = null;
+  applySeek(target.time, target.label);
+}
+function onChapterError() {
+  demoVideo.removeEventListener('loadedmetadata', onChapterMeta);
+  seekTarget = null;
+  hideLoading();
+  demoVideo.controls = true;
 }
 for (const ch of chapters) {
   ch.onclick = () => {
     stopVoice();
     const targetTime = Number(ch.dataset.time);
-    const jump = () => {
-      demoVideo.currentTime = targetTime;
-      highlightChapter(targetTime);
-      demoVideo.play().catch(() => { demoVideo.controls = true; });
-    };
+    const label = (ch.querySelector('.time') || {}).textContent || '';
+    setActiveChapter(ch);
+    if (demoVideo.readyState >= 1 && Number.isFinite(demoVideo.duration)) {
+      applySeek(targetTime, label);
+      return;
+    }
+    seekTarget = { time: targetTime, label };
+    showLoading('正在载入 ' + label + ' 章节…');
+    demoVideo.addEventListener('error', onChapterError, { once: true });
     if (demoVideo.readyState >= 1) {
-      jump();
+      onChapterMeta();
     } else {
-      demoVideo.addEventListener('loadedmetadata', jump, { once: true });
+      demoVideo.addEventListener('loadedmetadata', onChapterMeta, { once: true });
       demoVideo.load();
     }
   };
 }
 demoVideo.addEventListener('timeupdate', () => highlightChapter(demoVideo.currentTime));
+
+const watchBtn = document.querySelector('#watch');
+if (watchBtn) {
+  watchBtn.onclick = () => {
+    stopVoice();
+    if (demoSection) demoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setActiveChapter(chapters[0]);
+    if (demoVideo.readyState >= 1 && Number.isFinite(demoVideo.duration)) {
+      applySeek(0, '00:00');
+      return;
+    }
+    showLoading('正在载入实拍演示…');
+    demoVideo.addEventListener('error', onChapterError, { once: true });
+    demoVideo.addEventListener('loadedmetadata', () => {
+      demoVideo.removeEventListener('error', onChapterError);
+      applySeek(0, '00:00');
+    }, { once: true });
+    demoVideo.load();
+  };
+}
 
 // Reusable view tabs (Family & Tech sections)
 for (const tab of document.querySelectorAll('.vtab')) {

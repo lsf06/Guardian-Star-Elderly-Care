@@ -38,8 +38,8 @@
       <h1>一个人住，<br>也有人惦记。</h1>
       <p>需要帮忙时，一键就能通知家人。<br>平日里，听到问候，轻轻按一下就能回应。</p>
       <div class="hero-actions">
-        <button class="play" id="watch" type="button"><span aria-hidden="true">▶</span> 观看短片 <small>00:26</small></button>
-        <a class="ghost-btn" href="#demo">看实拍演示 ↓</a>
+        <button class="play" id="watch" type="button"><span aria-hidden="true">▶</span> 观看实拍演示 <small>02:53</small></button>
+        <a class="ghost-btn" href="#experience">先看两颗按键 ↓</a>
       </div>
     </div>
   </section>
@@ -103,12 +103,13 @@
           <div class="kicker amber">实拍演示 · 2 分 53 秒</div>
           <h2>从按键到处理完成，<br class="mobile">完整看一遍。</h2>
         </div>
-        <button class="link-light" id="watchStoryLink" type="button">想看 26 秒氛围短片？点这里 →</button>
+        <a class="link-light" href="#workflow">直接体验按键流程 →</a>
       </div>
 
       <div class="demo-stage">
         <div class="video-frame">
           <video id="demoVideo" controls playsinline preload="metadata" poster="assets/video/guardianstar-real-demo-poster.jpg" src="assets/video/guardianstar-real-demo.mp4" aria-label="守护星 2 分 53 秒实拍产品介绍视频"></video>
+          <div class="video-loading" id="videoLoading" role="status" hidden></div>
         </div>
 
         <aside class="chapter-panel" aria-label="视频章节导航">
@@ -352,11 +353,6 @@
     <small>深圳城市职业学院 · 林素帆　外观概念图与人物场景为 AI 生成示意；演示区实拍视频为真机实录（部分旁白与字幕为后期合成），家人端截图为演示数据。</small>
   </div>
 </footer>
-
-<dialog id="storyDialog" aria-label="守护星 26 秒产品短片">
-  <button id="close" type="button" aria-label="关闭短片">×</button>
-  <video id="storyVideo" controls playsinline preload="none" poster="assets/images/hero_hand.webp" src="assets/video/star-story.mp4" aria-label="守护星介绍短片，含中文字幕与配乐"></video>
-</dialog>
 
 </body>
 </html>

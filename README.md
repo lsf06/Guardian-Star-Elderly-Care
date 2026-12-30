@@ -210,7 +210,7 @@ export DEEPSEEK_API_KEY=...                         # 只放环境变量，不�
 - **当前功能真机**：两个 Ø60 按键 + ABS 150×100×70 外壳；与 H1 / H2-F 的 60 mm 确认 + 22 mm SOS 目标不同，**不要混版**。
 - **展示海报**：800 × 2000 mm，两版并存——[`prototype/poster/star-exhibit.pdf`](prototype/poster/star-exhibit.pdf)（2026-12-21「惦记」版，暖调叙事，当前网站与飞书引用）与 [`guardianstar_poster_800x2000_CMYK.pdf`](prototype/poster/guardianstar_poster_800x2000_CMYK.pdf)（2026-12-20 证据版），规格与内容说明见 [`prototype/poster/README.md`](prototype/poster/README.md)；旧 80×160 cm 版已过时。
 - **85 秒演示视频**：`assets/video/guardianstar-demo-85s.mp4`，无音轨；脚本与画面依据见 [`docs/视频脚本与说明_2026-12-20.md`](docs/视频脚本与说明_2026-12-20.md)。
-- **网站演示视频（2026-12-30）**：网站演示区已换用 2 分 53 秒实拍成片 `assets/video/guardianstar-real-demo.mp4`（说明见 [`docs/实拍视频成片说明_2026-12-27.md`](docs/实拍视频成片说明_2026-12-27.md)）；网站以 V3 暖调单页 `6914a1f` 为底稿，更新 110 项测试与 12-30 事实，同步记录见 [`docs/网站同步说明_2026-12-20.md`](docs/网站同步说明_2026-12-20.md)。
+- **网站演示视频（2026-12-30）**：网站演示区已换用 2 分 53 秒实拍成片 `assets/video/guardianstar-real-demo.mp4`（说明见 [`docs/实拍视频成片说明_2026-12-27.md`](docs/实拍视频成片说明_2026-12-27.md)）；网站以 V3 暖调单页 `6914a1f` 为底稿，更新 110 项测试与 12-30 事实；首屏直接观看实拍演示，26 秒氛围短片入口已移除，章节点击带载入提示；同步记录见 [`docs/网站同步说明_2026-12-20.md`](docs/网站同步说明_2026-12-20.md)。
 - **实拍产品介绍视频（2026-12-27 拍 / 12-28 场景版重剪 / 12-28 v5 流畅双版本，老师作业成片）**：两个全程无缝的完整版——
   - **A 版（主版）** `assets/video/guardianstar-real-demo.mp4`，**2 分 53.63 秒**、1920×1080、30 fps、H.264 + AAC，约 90 MB，有旁白与字幕（同目录 `.srt` / `.vtt`，封面 `guardianstar-real-demo-poster.jpg`）：保留五章与章节卡，所有镜头之间 0.4 秒溶解转场。
   - **B 版** `assets/video/guardianstar-real-demo-B.mp4`，**2 分 54.00 秒**，规格同上（+ `-B.srt/.vtt`，约 99 MB）：没有独立章节卡，五部分连成一条从头流到尾，章节名改为画面上方标题条在每章开头浮现 5.2 秒后淡出。
